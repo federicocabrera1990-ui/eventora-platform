@@ -1,0 +1,7 @@
+project_id = "eventora-platform"
+
+[db.migrations]
+enabled = true
+
+[functions.event-photo-url]
+verify_jwt = false

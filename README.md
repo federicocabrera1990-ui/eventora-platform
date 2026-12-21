@@ -15,7 +15,7 @@ Eventora reúne los recuerdos de un evento: el anfitrión crea un evento, compar
    npm install
    ```
 
-2. En Supabase, abrí **SQL Editor**, pegá el contenido de [`supabase/schema.sql`](./supabase/schema.sql) y ejecutalo. Crea las tablas, índices, políticas RLS, el bucket privado para fotos y la publicación de Realtime.
+2. Para instalar el esquema manualmente, abrí el **SQL Editor** de Supabase, pegá el contenido de [`supabase/schema.sql`](./supabase/schema.sql) y ejecutalo. Crea las tablas, índices, políticas RLS, el bucket privado para fotos y la publicación de Realtime. El mismo SQL está registrado como migración inicial en [`supabase/migrations/20261221230000_initial_schema.sql`](./supabase/migrations/20261221230000_initial_schema.sql).
 3. En Supabase, abrí **Project Settings → API** y copiá la URL del proyecto y la clave publicable (`publishable`, o la clave heredada `anon`). Nunca uses `service_role` ni una clave secreta en el navegador.
 4. Copiá `.env.example` a `.env` y completá:
 
@@ -58,6 +58,10 @@ Las rutas de administración requieren una sesión. Los invitados no necesitan c
 
 El repositorio está preparado para GitHub: `.gitignore` excluye `.env`, `node_modules`, `dist` y archivos locales de Wrangler. No subas secretos.
 
+Para conectar la **Supabase GitHub Integration**, elegí `federicocabrera1990-ui/eventora-platform` y usá `.` como *Working directory* (la carpeta `supabase/` está en la raíz). [`supabase/config.toml`](./supabase/config.toml) habilita migraciones y declara la Edge Function de fotos. No se necesita un workflow de GitHub Actions adicional.
+
+La migración inicial crea el esquema y las políticas. Revisá las opciones de despliegue de la integración antes de habilitar **Deploy to production**: activarla aplica automáticamente las migraciones nuevas de `main` al proyecto. La migración inicial es idempotente para los objetos que define, pero no la hemos ejecutado contra tu proyecto. Para ver fotos, además configurá `SUPABASE_SERVICE_ROLE_KEY` como secreto de la Edge Function en Supabase; nunca la guardes en GitHub ni en este repositorio.
+
 Para habilitar la lectura segura de fotos, instalá Supabase CLI y desplegá la función desde la raíz del proyecto:
 
 ```sh
@@ -76,7 +80,7 @@ En Cloudflare Pages, conectá el repositorio y configurá:
 - **Build output directory:** `dist`
 - **Environment variables:** `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` (clave publicable)
 
-El archivo `public/_redirects` configura el fallback de rutas SPA. Después del primer deploy, agregá el dominio de Pages a **Authentication → URL Configuration → Redirect URLs** en Supabase. Las migraciones SQL de `supabase/` se ejecutan manualmente en el proyecto Supabase; Pages no las ejecuta.
+El archivo `public/_redirects` configura el fallback de rutas SPA. Después del primer deploy, agregá el dominio de Pages a **Authentication → URL Configuration → Redirect URLs** en Supabase. Cloudflare Pages no ejecuta migraciones; estas se gestionan desde la Supabase GitHub Integration o manualmente en Supabase.
 
 ## Estado de configuración
 
