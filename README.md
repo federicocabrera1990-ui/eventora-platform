@@ -40,16 +40,16 @@ El registro usa confirmación de correo si está habilitada en Supabase. Si el u
 
 - `/`: registro e inicio de sesión.
 - `/dashboard`: crear, editar y eliminar eventos propios.
-- `/events/:id`: QR, apertura/cierre de recepción y moderación de mensajes.
+- `/events/:id`: QR, apertura/cierre de recepción y eliminación de mensajes.
 - `/join/:publicId`: formulario público para enviar texto, nombre opcional y una foto JPG/PNG/WebP de hasta 5 MB.
 - `/live/:publicId`: pantalla pública que actualiza los mensajes aprobados cada cinco segundos.
 
-Las rutas de administración requieren una sesión. Los invitados no necesitan cuenta. Los mensajes nuevos quedan pendientes; únicamente el anfitrión del evento puede aprobarlos, devolverlos a pendientes o eliminarlos.
+Las rutas de administración requieren una sesión. Los invitados no necesitan cuenta. Los mensajes nuevos se publican automáticamente en la pantalla en vivo; el anfitrión puede eliminarlos desde el panel del evento. Esto permite que cualquier invitado con el enlace publique contenido visible para todos.
 
 ## Seguridad y datos
 
-- `supabase/schema.sql` activa RLS y separa los eventos por `owner_id`; las operaciones de moderación se comprueban contra el propietario del evento.
-- Las funciones RPC públicas consultan un único evento por su identificador de invitación; los invitados no tienen lectura directa de las tablas de eventos o mensajes. Solo pueden insertar mensajes pendientes y subir fotos para eventos abiertos.
+- `supabase/schema.sql` activa RLS y separa los eventos por `owner_id`; solo el propietario puede administrar sus eventos y eliminar mensajes.
+- Las funciones RPC públicas consultan un único evento por su identificador de invitación; los invitados no tienen lectura directa de las tablas. Pueden publicar mensajes en eventos abiertos.
 - El bucket `event-photos` es privado. Las fotos se leen mediante URL firmadas solo para el anfitrión o cuando el mensaje fue aprobado.
 - No se usa ni se necesita `service_role` en el frontend. Para limitar spam antes de publicar, configurá CAPTCHA/rate limiting en Supabase o delante de los formularios; RLS no es un sistema de limitación de frecuencia.
 - El borrado de un evento elimina sus filas relacionadas, pero no elimina automáticamente los objetos del bucket. Eliminá esas fotos desde Storage si necesitás purgar también los archivos.
@@ -60,7 +60,7 @@ El repositorio está preparado para GitHub: `.gitignore` excluye `.env`, `node_m
 
 Para conectar la **Supabase GitHub Integration**, elegí `federicocabrera1990-ui/eventora-platform` y usá `.` como *Working directory* (la carpeta `supabase/` está en la raíz). [`supabase/config.toml`](./supabase/config.toml) habilita migraciones y declara la Edge Function de fotos. No se necesita un workflow de GitHub Actions adicional.
 
-La migración inicial crea el esquema y las políticas. Revisá las opciones de despliegue de la integración antes de habilitar **Deploy to production**: activarla aplica automáticamente las migraciones nuevas de `main` al proyecto. La migración inicial es idempotente para los objetos que define, pero no la hemos ejecutado contra tu proyecto. Para ver fotos, además configurá `SUPABASE_SERVICE_ROLE_KEY` como secreto de la Edge Function en Supabase; nunca la guardes en GitHub ni en este repositorio.
+Las migraciones crean el esquema y configuran la publicación automática. Revisá las opciones de despliegue de la integración antes de habilitar **Deploy to production**: activarla aplica automáticamente las migraciones nuevas de `main` al proyecto. La migración `20261221233200_auto_publish_messages.sql` también publica los mensajes que estuvieran pendientes. Para ver fotos, además configurá `SUPABASE_SERVICE_ROLE_KEY` como secreto de la Edge Function en Supabase; nunca la guardes en GitHub ni en este repositorio.
 
 Para habilitar la lectura segura de fotos, instalá Supabase CLI y desplegá la función desde la raíz del proyecto:
 

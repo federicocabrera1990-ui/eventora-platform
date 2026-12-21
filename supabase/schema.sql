@@ -17,12 +17,15 @@ create table if not exists public.messages (
   guest_name text check (guest_name is null or char_length(guest_name) <= 80),
   content text check (content is null or char_length(content) <= 1000),
   photo_path text,
-  status text not null default 'pending' check (status in ('pending', 'approved')),
+  status text not null default 'approved' check (status in ('pending', 'approved')),
   created_at timestamptz not null default now(),
   constraint messages_have_content_or_photo check (
     nullif(btrim(content), '') is not null or photo_path is not null
   )
 );
+
+alter table public.messages alter column status set default 'approved';
+update public.messages set status = 'approved' where status = 'pending';
 
 create index if not exists events_owner_created_idx on public.events (owner_id, created_at desc);
 create index if not exists messages_event_status_created_idx on public.messages (event_id, status, created_at desc);
@@ -142,24 +145,15 @@ create policy "Owners read their event messages"
   );
 
 drop policy if exists "Guests submit pending messages to open events" on public.messages;
-create policy "Guests submit pending messages to open events"
+drop policy if exists "Guests publish messages to open events" on public.messages;
+create policy "Guests publish messages to open events"
   on public.messages for insert to anon, authenticated
   with check (
-    status = 'pending'
+    status = 'approved'
     and public.can_submit_message(event_id, photo_path)
   );
 
 drop policy if exists "Owners moderate their event messages" on public.messages;
-create policy "Owners moderate their event messages"
-  on public.messages for update to authenticated
-  using (
-    exists (select 1 from public.events e where e.id = event_id and e.owner_id = (select auth.uid()))
-  )
-  with check (
-    status in ('pending', 'approved')
-    and exists (select 1 from public.events e where e.id = event_id and e.owner_id = (select auth.uid()))
-  );
-
 drop policy if exists "Owners delete their event messages" on public.messages;
 create policy "Owners delete their event messages"
   on public.messages for delete to authenticated

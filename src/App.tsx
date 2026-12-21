@@ -234,12 +234,6 @@ function EventManager() {
     if (signOutError) setError(signOutError.message);
   }
 
-  async function setApproval(message: MessageRecord, approved: boolean) {
-    setError("");
-    const { error: updateError } = await client().from("messages").update({ status: approved ? "approved" : "pending" }).eq("id", message.id);
-    if (updateError) setError(updateError.message);
-    else await load();
-  }
   async function removeMessage(message: MessageRecord) {
     if (!window.confirm("¿Eliminar este mensaje?")) return;
     setError("");
@@ -261,8 +255,6 @@ function EventManager() {
   if (loading) return <AppFrame onSignOut={signOut}><p className="muted">Cargando evento…</p></AppFrame>;
   if (!event) return <AppFrame onSignOut={signOut}><p className="notice error">{error || "No se encontró el evento."}</p><Link to="/dashboard" className="text-button">Volver a eventos</Link></AppFrame>;
   const joinUrl = `${window.location.origin}/join/${event.public_id}`;
-  const pending = messages.filter((message) => message.status === "pending");
-  const approved = messages.filter((message) => message.status === "approved");
   return (
     <AppFrame onSignOut={signOut}>
       <Link to="/dashboard" className="back-link">← Todos los eventos</Link>
@@ -270,20 +262,20 @@ function EventManager() {
       {error && <p className="notice error" role="alert">{error}</p>}
       <section className="manage-grid">
         <div className="panel qr-panel"><p className="eyebrow">INVITÁ A TUS PERSONAS</p><h2>Compartí el QR</h2><p className="muted">Tus invitados pueden abrir este enlace desde su celular para dejar un mensaje o una foto.</p><div className="qr-box"><QRCodeSVG value={joinUrl} size={190} level="M" includeMargin /></div><a className="button primary wide" href={joinUrl} target="_blank" rel="noreferrer">Abrir página de invitados ↗</a><p className="copy-link">{joinUrl}</p><Link className="button quiet wide" to={`/live/${event.public_id}`} target="_blank">Abrir pantalla en vivo ↗</Link></div>
-        <div className="panel moderation-panel"><div className="section-title"><div><p className="eyebrow">MODERACIÓN</p><h2>Mensajes recibidos</h2></div><span className="count-badge">{pending.length} pendientes</span></div>
-          {messages.length === 0 ? <p className="empty-small muted">Todavía no hay recuerdos. Compartí el QR para empezar.</p> : <div className="message-list">          {[...pending, ...approved].map((message) => <MessageCard key={message.id} message={message} publicId={event.public_id} onApprove={() => void setApproval(message, true)} onUnapprove={() => void setApproval(message, false)} onDelete={() => void removeMessage(message)} />)}</div>}
+        <div className="panel moderation-panel"><div className="section-title"><div><p className="eyebrow">PUBLICACIÓN AUTOMÁTICA</p><h2>Mensajes recibidos</h2></div><span className="count-badge">{messages.length} recuerdos</span></div>
+          {messages.length === 0 ? <p className="empty-small muted">Todavía no hay recuerdos. Compartí el QR para empezar.</p> : <div className="message-list">{messages.map((message) => <MessageCard key={message.id} message={message} publicId={event.public_id} onDelete={() => void removeMessage(message)} />)}</div>}
         </div>
       </section>
     </AppFrame>
   );
 }
 
-function MessageCard({ message, publicId, onApprove, onUnapprove, onDelete }: { message: MessageRecord; publicId: string; onApprove: () => void; onUnapprove: () => void; onDelete: () => void }) {
+function MessageCard({ message, publicId, onDelete }: { message: MessageRecord; publicId: string; onDelete: () => void }) {
   return <article className="message-card">
-    <div className="message-meta"><strong>{message.guest_name || "Invitado"}</strong><time>{new Date(message.created_at).toLocaleString("es", { dateStyle: "short", timeStyle: "short" })}</time><span className={`status-pill ${message.status === "approved" ? "open" : "pending"}`}>{message.status === "approved" ? "Aprobado" : "Pendiente"}</span></div>
+    <div className="message-meta"><strong>{message.guest_name || "Invitado"}</strong><time>{new Date(message.created_at).toLocaleString("es", { dateStyle: "short", timeStyle: "short" })}</time><span className="status-pill open">Publicado</span></div>
     {message.content && <p className="message-copy">{message.content}</p>}
     {message.photo_path && <PhotoDisplay path={message.photo_path} publicId={publicId} alt={`Foto enviada por ${message.guest_name || "un invitado"}`} className="message-photo" />}
-    <div className="message-actions">{message.status === "pending" ? <button className="button small primary" onClick={onApprove}>Aprobar</button> : <button className="button small quiet" onClick={onUnapprove}>Quitar aprobación</button>}<button className="text-button danger-text" onClick={onDelete}>Eliminar</button></div>
+    <div className="message-actions"><button className="text-button danger-text" onClick={onDelete}>Eliminar</button></div>
   </article>;
 }
 
@@ -344,14 +336,14 @@ function GuestPage() {
   if (!event) return <PublicShell><h1>No encontramos este evento</h1><p className="muted">{error || "Revisá que el enlace sea correcto."}</p></PublicShell>;
   return <PublicShell>
     <div className="guest-heading"><span className="celebration-mark">✳</span><p className="eyebrow">ESTÁS INVITADO A COMPARTIR</p><h1>{event.title}</h1>{event.description && <p className="muted">{event.description}</p>}<p className="guest-date">{dateLabel(event.event_date)}</p></div>
-    {!event.is_open ? <div className="notice">La recepción de mensajes para este evento está cerrada. ¡Gracias por acompañarnos!</div> : sent ? <div className="thanks-card"><span>♥</span><h2>¡Gracias por compartir!</h2><p className="muted">Tu recuerdo llegó. El anfitrión lo revisará antes de mostrarlo.</p><button className="button quiet" onClick={() => setSent(false)}>Enviar otro recuerdo</button></div> : (
+    {!event.is_open ? <div className="notice">La recepción de mensajes para este evento está cerrada. ¡Gracias por acompañarnos!</div> : sent ? <div className="thanks-card"><span>♥</span><h2>¡Gracias por compartir!</h2><p className="muted">Tu recuerdo ya está publicado en la pantalla del evento.</p><button className="button quiet" onClick={() => setSent(false)}>Enviar otro recuerdo</button></div> : (
       <form className="guest-form panel stack" onSubmit={submit}>
         <label>Tu nombre <span className="muted">(opcional)</span><input maxLength={80} value={guestName} onChange={(e) => setGuestName(e.target.value)} placeholder="¿Cómo te llamás?" /></label>
         <label>Dejá un mensaje<textarea maxLength={1000} rows={5} value={content} onChange={(e) => setContent(e.target.value)} placeholder="Escribí un deseo, una anécdota o unas palabras…" /></label>
         <label className="upload-field">Sumá una foto <span className="muted">(JPG, PNG o WebP; hasta 5 MB)</span><input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />{photo && <span className="file-name">{photo.name}</span>}</label>
         {error && <p className="notice error" role="alert">{error}</p>}
         <button className="button primary wide" disabled={busy}>{busy ? "Enviando…" : "Enviar mi recuerdo ↗"}</button>
-        <p className="privacy-note">Tu recuerdo será revisado por quien organiza el evento antes de aparecer en pantalla.</p>
+        <p className="privacy-note">Tu recuerdo aparecerá automáticamente en pantalla. No compartas información sensible.</p>
       </form>
     )}
   </PublicShell>;
@@ -390,7 +382,7 @@ function LivePage() {
       </article>;
     })}</section>
     {event && !event.is_open && <p className="notice">La recepción de recuerdos está cerrada.</p>}
-    {event && !loading && messages.length === 0 && <div className="live-empty"><span>✳</span><h2>Los recuerdos están por llegar</h2><p>Los mensajes aprobados aparecerán acá en tiempo real.</p></div>}
+    {event && !loading && messages.length === 0 && <div className="live-empty"><span>✳</span><h2>Los recuerdos están por llegar</h2><p>Los nuevos mensajes aparecerán acá automáticamente.</p></div>}
     <footer className="live-footer">Una celebración compartida con <strong>eventora.</strong></footer>
   </main>;
 }
