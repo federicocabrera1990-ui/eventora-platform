@@ -1,0 +1,432 @@
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
+import { Link, Navigate, Outlet, Route, Routes, useNavigate, useParams } from "react-router-dom";
+import { QRCodeSVG } from "qrcode.react";
+import type { Session } from "@supabase/supabase-js";
+import { isSupabaseConfigured, requireSupabase, supabase } from "./lib/supabase";
+import type { EventRecord, GuestEvent, MessageRecord } from "./lib/types";
+
+const client = () => requireSupabase();
+const messageOf = (error: unknown) =>
+  error instanceof Error ? error.message : "Ocurrió un error inesperado.";
+const dateLabel = (value: string | null) =>
+  value ? new Date(value).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" }) : "Fecha por definir";
+
+export default function App() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+
+  useEffect(() => {
+    if (!supabase) {
+      setAuthReady(true);
+      return;
+    }
+    let active = true;
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (error) console.error("No se pudo recuperar la sesión:", error.message);
+      if (active) {
+        setSession(data.session);
+        setAuthReady(true);
+      }
+    });
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+      setAuthReady(true);
+    });
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  if (!authReady) return <main className="center-screen"><p>Cargando Eventora…</p></main>;
+  if (!isSupabaseConfigured && window.location.pathname !== "/") {
+    return <PublicShell><h1>Falta conectar Supabase</h1><p className="muted">Configurá las variables de entorno indicadas en el README para usar Eventora.</p></PublicShell>;
+  }
+  return (
+    <Routes>
+      <Route path="/" element={session ? <Navigate to="/dashboard" replace /> : <AuthPage />} />
+      <Route element={<Protected session={session} />}>
+        <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/events/:id" element={<EventManager />} />
+      </Route>
+      <Route path="/join/:publicId" element={<GuestPage />} />
+      <Route path="/live/:publicId" element={<LivePage />} />
+      <Route path="*" element={<NotFound />} />
+    </Routes>
+  );
+}
+
+function Protected({ session }: { session: Session | null }) {
+  return session ? <Outlet /> : <Navigate to="/" replace />;
+}
+
+function AuthPage() {
+  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setNotice("");
+    try {
+      const auth = client().auth;
+      const result = mode === "signup"
+        ? await auth.signUp({ email, password })
+        : await auth.signInWithPassword({ email, password });
+      if (result.error) throw result.error;
+      if (mode === "signup" && !result.data.session) {
+        setNotice("Revisá tu correo para confirmar la cuenta y luego iniciá sesión.");
+      }
+    } catch (error) {
+      setNotice(messageOf(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="auth-layout">
+      <section className="auth-story">
+        <Link className="brand brand-light" to="/">eventora<span>.</span></Link>
+        <div>
+          <p className="eyebrow">CADA MOMENTO, EN COMÚN</p>
+          <h1>Las historias de tu evento, en un solo lugar.</h1>
+          <p className="story-copy">Compartí un QR, recibí fotos y mensajes, y elegí qué recuerdos se muestran en vivo.</p>
+        </div>
+        <p className="story-foot">Hecho para celebrar juntos.</p>
+      </section>
+      <section className="auth-panel">
+        <div className="auth-card">
+          <p className="eyebrow">BIENVENIDO A EVENTORA</p>
+          <h2>{mode === "login" ? "Iniciá sesión" : "Creá tu cuenta"}</h2>
+          <p className="muted">{mode === "login" ? "Administrá tus eventos y recuerdos." : "Empezá a reunir los mejores momentos."}</p>
+          {!isSupabaseConfigured && <div className="notice warning">Para comenzar, configurá las credenciales de Supabase en <code>.env</code>.</div>}
+          <form onSubmit={submit} className="stack">
+            <label>Correo electrónico<input required type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+            <label>Contraseña<input required type="password" minLength={8} autoComplete={mode === "login" ? "current-password" : "new-password"} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+            {notice && <p className="notice" role="status">{notice}</p>}
+            <button className="button primary wide" disabled={busy || !isSupabaseConfigured}>{busy ? "Un momento…" : mode === "login" ? "Iniciar sesión" : "Crear cuenta"}</button>
+          </form>
+          <p className="switch-auth">{mode === "login" ? "¿Todavía no tenés cuenta?" : "¿Ya tenés cuenta?"}{" "}
+            <button className="text-button" onClick={() => { setMode(mode === "login" ? "signup" : "login"); setNotice(""); }}>
+              {mode === "login" ? "Crear cuenta" : "Iniciar sesión"}
+            </button>
+          </p>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+function Dashboard() {
+  const [events, setEvents] = useState<EventRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [showForm, setShowForm] = useState(false);
+  const [editing, setEditing] = useState<EventRecord | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [eventDate, setEventDate] = useState("");
+
+  async function loadEvents() {
+    setLoading(true);
+    const { data, error: loadError } = await client().from("events").select("*").order("created_at", { ascending: false });
+    if (loadError) setError(loadError.message);
+    else setEvents(data as EventRecord[]);
+    setLoading(false);
+  }
+  useEffect(() => { void loadEvents(); }, []);
+
+  function startCreate() {
+    setEditing(null); setTitle(""); setDescription(""); setEventDate(""); setShowForm(true); setError("");
+  }
+  function startEdit(item: EventRecord) {
+    setEditing(item); setTitle(item.title); setDescription(item.description ?? "");
+    setEventDate(item.event_date ? new Date(item.event_date).toISOString().slice(0, 16) : "");
+    setShowForm(true); setError("");
+  }
+  async function saveEvent(event: FormEvent) {
+    event.preventDefault();
+    setSaving(true); setError("");
+    const payload = { title: title.trim(), description: description.trim() || null, event_date: eventDate ? new Date(eventDate).toISOString() : null };
+    const result = editing
+      ? await client().from("events").update(payload).eq("id", editing.id)
+      : await client().from("events").insert(payload);
+    setSaving(false);
+    if (result.error) { setError(result.error.message); return; }
+    setShowForm(false);
+    await loadEvents();
+  }
+  async function deleteEvent(item: EventRecord) {
+    if (!window.confirm(`¿Eliminar “${item.title}” y sus mensajes? Esta acción no se puede deshacer.`)) return;
+    const { error: deleteError } = await client().from("events").delete().eq("id", item.id);
+    if (deleteError) setError(deleteError.message);
+    else await loadEvents();
+  }
+  async function signOut() {
+    const { error: signOutError } = await client().auth.signOut();
+    if (signOutError) setError(signOutError.message);
+  }
+
+  return (
+    <AppFrame onSignOut={signOut}>
+      <header className="page-heading">
+        <div><p className="eyebrow">TU ESPACIO</p><h1>Tus eventos</h1><p className="muted">Creá un evento y empezá a coleccionar recuerdos.</p></div>
+        <button className="button primary" onClick={startCreate}>＋ Crear evento</button>
+      </header>
+      {error && <p className="notice error" role="alert">{error}</p>}
+      {showForm && (
+        <form className="event-form panel stack" onSubmit={saveEvent}>
+          <div className="form-heading"><h2>{editing ? "Editar evento" : "Nuevo evento"}</h2><button className="text-button" type="button" onClick={() => setShowForm(false)}>Cancelar</button></div>
+          <label>Nombre del evento<input required maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ej. Cumpleaños de Ana" /></label>
+          <label>Descripción<textarea maxLength={1000} rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Contales un poco sobre el evento…" /></label>
+          <label>Fecha y hora<input type="datetime-local" value={eventDate} onChange={(e) => setEventDate(e.target.value)} /></label>
+          <button className="button primary" disabled={saving}>{saving ? "Guardando…" : editing ? "Guardar cambios" : "Crear evento"}</button>
+        </form>
+      )}
+      {loading ? <p className="muted">Cargando eventos…</p> : events.length === 0 ? (
+        <section className="empty panel"><span className="empty-icon">✳</span><h2>Tu próximo gran recuerdo empieza acá</h2><p className="muted">Creá tu primer evento y compartí el QR con tus invitados.</p><button className="button primary" onClick={startCreate}>Crear mi primer evento</button></section>
+      ) : (
+        <section className="event-grid">{events.map((item) => (
+          <article className="event-card panel" key={item.id}>
+            <div className="card-topline"><span className={`status-pill ${item.is_open ? "open" : "closed"}`}>{item.is_open ? "Recibiendo recuerdos" : "Cerrado"}</span><button aria-label={`Editar ${item.title}`} className="icon-button" onClick={() => startEdit(item)}>Editar</button></div>
+            <h2>{item.title}</h2><p className="muted">{dateLabel(item.event_date)}</p>
+            <p className="description">{item.description || "Sin descripción"}</p>
+            <div className="card-actions"><Link className="button primary" to={`/events/${item.id}`}>Administrar</Link><button className="button quiet" onClick={() => void deleteEvent(item)}>Eliminar</button></div>
+          </article>
+        ))}</section>
+      )}
+    </AppFrame>
+  );
+}
+
+function EventManager() {
+  const { id = "" } = useParams();
+  const [event, setEvent] = useState<EventRecord | null>(null);
+  const [messages, setMessages] = useState<MessageRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  async function load() {
+    const [{ data: eventData, error: eventError }, { data: messageData, error: messageError }] = await Promise.all([
+      client().from("events").select("*").eq("id", id).single(),
+      client().from("messages").select("*").eq("event_id", id).order("created_at", { ascending: false }),
+    ]);
+    if (eventError) setError(eventError.message);
+    else setEvent(eventData as EventRecord);
+    if (messageError) setError(messageError.message);
+    else setMessages(messageData as MessageRecord[]);
+    setLoading(false);
+  }
+  useEffect(() => {
+    void load();
+    const channel = client().channel(`manager-${id}`).on("postgres_changes", { event: "*", schema: "public", table: "messages", filter: `event_id=eq.${id}` }, () => { void load(); }).subscribe();
+    return () => { void client().removeChannel(channel); };
+  }, [id]);
+
+  async function signOut() {
+    const { error: signOutError } = await client().auth.signOut();
+    if (signOutError) setError(signOutError.message);
+  }
+
+  async function setApproval(message: MessageRecord, approved: boolean) {
+    setError("");
+    const { error: updateError } = await client().from("messages").update({ status: approved ? "approved" : "pending" }).eq("id", message.id);
+    if (updateError) setError(updateError.message);
+    else await load();
+  }
+  async function removeMessage(message: MessageRecord) {
+    if (!window.confirm("¿Eliminar este mensaje?")) return;
+    setError("");
+    const { error: deleteError } = await client().from("messages").delete().eq("id", message.id);
+    if (deleteError) { setError(deleteError.message); return; }
+    if (message.photo_path) {
+      const { error: storageError } = await client().storage.from("event-photos").remove([message.photo_path]);
+      if (storageError) setError(`El mensaje se eliminó, pero no se pudo borrar su foto: ${storageError.message}`);
+    }
+    await load();
+  }
+  async function toggleOpen() {
+    if (!event) return;
+    const { data, error: updateError } = await client().from("events").update({ is_open: !event.is_open }).eq("id", id).select().single();
+    if (updateError) setError(updateError.message);
+    else setEvent(data as EventRecord);
+  }
+
+  if (loading) return <AppFrame onSignOut={signOut}><p className="muted">Cargando evento…</p></AppFrame>;
+  if (!event) return <AppFrame onSignOut={signOut}><p className="notice error">{error || "No se encontró el evento."}</p><Link to="/dashboard" className="text-button">Volver a eventos</Link></AppFrame>;
+  const joinUrl = `${window.location.origin}/join/${event.public_id}`;
+  const pending = messages.filter((message) => message.status === "pending");
+  const approved = messages.filter((message) => message.status === "approved");
+  return (
+    <AppFrame onSignOut={signOut}>
+      <Link to="/dashboard" className="back-link">← Todos los eventos</Link>
+      <header className="page-heading manager-heading"><div><p className="eyebrow">PANEL DEL EVENTO</p><h1>{event.title}</h1><p className="muted">{dateLabel(event.event_date)}</p></div><button className={`button ${event.is_open ? "quiet" : "primary"}`} onClick={() => void toggleOpen()}>{event.is_open ? "Cerrar recepción" : "Abrir recepción"}</button></header>
+      {error && <p className="notice error" role="alert">{error}</p>}
+      <section className="manage-grid">
+        <div className="panel qr-panel"><p className="eyebrow">INVITÁ A TUS PERSONAS</p><h2>Compartí el QR</h2><p className="muted">Tus invitados pueden abrir este enlace desde su celular para dejar un mensaje o una foto.</p><div className="qr-box"><QRCodeSVG value={joinUrl} size={190} level="M" includeMargin /></div><a className="button primary wide" href={joinUrl} target="_blank" rel="noreferrer">Abrir página de invitados ↗</a><p className="copy-link">{joinUrl}</p><Link className="button quiet wide" to={`/live/${event.public_id}`} target="_blank">Abrir pantalla en vivo ↗</Link></div>
+        <div className="panel moderation-panel"><div className="section-title"><div><p className="eyebrow">MODERACIÓN</p><h2>Mensajes recibidos</h2></div><span className="count-badge">{pending.length} pendientes</span></div>
+          {messages.length === 0 ? <p className="empty-small muted">Todavía no hay recuerdos. Compartí el QR para empezar.</p> : <div className="message-list">          {[...pending, ...approved].map((message) => <MessageCard key={message.id} message={message} publicId={event.public_id} onApprove={() => void setApproval(message, true)} onUnapprove={() => void setApproval(message, false)} onDelete={() => void removeMessage(message)} />)}</div>}
+        </div>
+      </section>
+    </AppFrame>
+  );
+}
+
+function MessageCard({ message, publicId, onApprove, onUnapprove, onDelete }: { message: MessageRecord; publicId: string; onApprove: () => void; onUnapprove: () => void; onDelete: () => void }) {
+  return <article className="message-card">
+    <div className="message-meta"><strong>{message.guest_name || "Invitado"}</strong><time>{new Date(message.created_at).toLocaleString("es", { dateStyle: "short", timeStyle: "short" })}</time><span className={`status-pill ${message.status === "approved" ? "open" : "pending"}`}>{message.status === "approved" ? "Aprobado" : "Pendiente"}</span></div>
+    {message.content && <p className="message-copy">{message.content}</p>}
+    {message.photo_path && <PhotoDisplay path={message.photo_path} publicId={publicId} alt={`Foto enviada por ${message.guest_name || "un invitado"}`} className="message-photo" />}
+    <div className="message-actions">{message.status === "pending" ? <button className="button small primary" onClick={onApprove}>Aprobar</button> : <button className="button small quiet" onClick={onUnapprove}>Quitar aprobación</button>}<button className="text-button danger-text" onClick={onDelete}>Eliminar</button></div>
+  </article>;
+}
+
+function GuestPage() {
+  const { publicId = "" } = useParams();
+  const [event, setEvent] = useState<GuestEvent | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [guestName, setGuestName] = useState("");
+  const [content, setContent] = useState("");
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    client().rpc("get_public_event", { p_public_id: publicId }).maybeSingle().then(({ data, error: fetchError }) => {
+      if (!active) return;
+      if (fetchError) setError(fetchError.message);
+      setEvent(data as GuestEvent | null);
+      setLoading(false);
+    });
+    return () => { active = false; };
+  }, [publicId]);
+  async function submit(eventSubmit: FormEvent) {
+    eventSubmit.preventDefault();
+    if (!event || (!content.trim() && !photo)) { setError("Escribí un mensaje o elegí una foto."); return; }
+    setBusy(true); setError("");
+    let uploadedPath: string | null = null;
+    try {
+      if (photo) {
+        if (photo.size > 5 * 1024 * 1024) throw new Error("La foto debe pesar menos de 5 MB.");
+        if (!["image/jpeg", "image/png", "image/webp"].includes(photo.type)) throw new Error("Usá una imagen JPG, PNG o WebP.");
+        const safeName = photo.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]/g, "-").slice(-80);
+        uploadedPath = `${event.public_id}/${crypto.randomUUID()}-${safeName}`;
+        const { error: uploadError } = await client().storage.from("event-photos").upload(uploadedPath, photo, { contentType: photo.type, upsert: false });
+        if (uploadError) throw uploadError;
+      }
+      const { error: insertError } = await client().from("messages").insert({
+        event_id: event.id,
+        guest_name: guestName.trim() || null,
+        content: content.trim() || null,
+        photo_path: uploadedPath,
+      });
+      if (insertError) throw insertError;
+      setSent(true);
+      setContent(""); setGuestName(""); setPhoto(null);
+    } catch (submitError) {
+      if (uploadedPath) {
+        const { error: cleanupError } = await client().storage.from("event-photos").remove([uploadedPath]);
+        if (cleanupError) console.error("No se pudo limpiar una foto sin mensaje:", cleanupError.message);
+      }
+      setError(messageOf(submitError));
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (loading) return <PublicShell><p>Cargando invitación…</p></PublicShell>;
+  if (!event) return <PublicShell><h1>No encontramos este evento</h1><p className="muted">{error || "Revisá que el enlace sea correcto."}</p></PublicShell>;
+  return <PublicShell>
+    <div className="guest-heading"><span className="celebration-mark">✳</span><p className="eyebrow">ESTÁS INVITADO A COMPARTIR</p><h1>{event.title}</h1>{event.description && <p className="muted">{event.description}</p>}<p className="guest-date">{dateLabel(event.event_date)}</p></div>
+    {!event.is_open ? <div className="notice">La recepción de mensajes para este evento está cerrada. ¡Gracias por acompañarnos!</div> : sent ? <div className="thanks-card"><span>♥</span><h2>¡Gracias por compartir!</h2><p className="muted">Tu recuerdo llegó. El anfitrión lo revisará antes de mostrarlo.</p><button className="button quiet" onClick={() => setSent(false)}>Enviar otro recuerdo</button></div> : (
+      <form className="guest-form panel stack" onSubmit={submit}>
+        <label>Tu nombre <span className="muted">(opcional)</span><input maxLength={80} value={guestName} onChange={(e) => setGuestName(e.target.value)} placeholder="¿Cómo te llamás?" /></label>
+        <label>Dejá un mensaje<textarea maxLength={1000} rows={5} value={content} onChange={(e) => setContent(e.target.value)} placeholder="Escribí un deseo, una anécdota o unas palabras…" /></label>
+        <label className="upload-field">Sumá una foto <span className="muted">(JPG, PNG o WebP; hasta 5 MB)</span><input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />{photo && <span className="file-name">{photo.name}</span>}</label>
+        {error && <p className="notice error" role="alert">{error}</p>}
+        <button className="button primary wide" disabled={busy}>{busy ? "Enviando…" : "Enviar mi recuerdo ↗"}</button>
+        <p className="privacy-note">Tu recuerdo será revisado por quien organiza el evento antes de aparecer en pantalla.</p>
+      </form>
+    )}
+  </PublicShell>;
+}
+
+function LivePage() {
+  const { publicId = "" } = useParams();
+  const [event, setEvent] = useState<GuestEvent | null>(null);
+  const [messages, setMessages] = useState<MessageRecord[]>([]);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  async function load() {
+    const { data: eventData, error: eventError } = await client().rpc("get_public_event", { p_public_id: publicId }).maybeSingle();
+    if (eventError) { setError(eventError.message); setLoading(false); return; }
+    if (!eventData) { setEvent(null); setMessages([]); setLoading(false); return; }
+    setEvent(eventData as GuestEvent);
+    const { data, error: messageError } = await client().rpc("get_approved_messages", { p_public_id: publicId });
+    if (messageError) setError(messageError.message);
+    else { setError(""); setMessages(data as MessageRecord[]); }
+    setLoading(false);
+  }
+  useEffect(() => {
+    void load();
+    const timer = window.setInterval(() => { void load(); }, 5000);
+    return () => window.clearInterval(timer);
+  }, [publicId]);
+  return <main className="live-screen">
+    <header className="live-header"><Link to="/" className="brand">eventora<span>.</span></Link><span className="live-indicator"><i /> EN VIVO</span></header>
+    <section className="live-title"><p className="eyebrow">RECUERDOS COMPARTIDOS</p><h1>{event?.title || (loading ? "Cargando evento…" : "No encontramos este evento")}</h1><p className="muted">Un momento especial, visto a través de quienes lo comparten.</p></section>
+    {error && <p className="notice error">{error}</p>}
+    <section className="live-grid">{messages.map((message) => {
+      return <article className="live-card" key={message.id}>
+        {message.photo_path && <PhotoDisplay path={message.photo_path} publicId={publicId} alt={`Recuerdo de ${message.guest_name || "un invitado"}`} className="" />}
+        {message.content && <p>{message.content}</p>}
+        <footer><span>♥</span> {message.guest_name || "Un invitado"}</footer>
+      </article>;
+    })}</section>
+    {event && !event.is_open && <p className="notice">La recepción de recuerdos está cerrada.</p>}
+    {event && !loading && messages.length === 0 && <div className="live-empty"><span>✳</span><h2>Los recuerdos están por llegar</h2><p>Los mensajes aprobados aparecerán acá en tiempo real.</p></div>}
+    <footer className="live-footer">Una celebración compartida con <strong>eventora.</strong></footer>
+  </main>;
+}
+
+function PhotoDisplay({ path, publicId, alt, className }: { path: string; publicId: string; alt: string; className: string }) {
+  const [url, setUrl] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    async function refreshUrl() {
+      const { data, error: invokeError } = await client().functions.invoke<{ signedUrl: string }>("event-photo-url", { body: { public_id: publicId, photo_path: path } });
+      if (!active) return;
+      if (invokeError) setError(invokeError.message);
+      else if (data?.signedUrl) { setUrl(data.signedUrl); setError(""); }
+      else setError("La función de fotos no devolvió una URL firmada.");
+    }
+    void refreshUrl();
+    const timer = window.setInterval(() => { void refreshUrl(); }, 50 * 60 * 1000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [path, publicId]);
+  if (error) return <span className="photo-error">No se pudo cargar la foto: {error}</span>;
+  if (!url) return <span className="photo-loading">Cargando foto…</span>;
+  return <a href={url} target="_blank" rel="noreferrer"><img className={className} src={url} alt={alt} /></a>;
+}
+
+function AppFrame({ children, onSignOut }: { children: React.ReactNode; onSignOut?: () => void }) {
+  const [email, setEmail] = useState("");
+  useEffect(() => { void client().auth.getUser().then(({ data }) => setEmail(data.user?.email ?? "")); }, []);
+  return <div className="app-shell"><aside className="sidebar"><Link to="/dashboard" className="brand">eventora<span>.</span></Link><div className="sidebar-label">ESPACIO DE TRABAJO</div><Link className="nav-link" to="/dashboard"><span>▦</span>Mis eventos</Link><div className="sidebar-bottom"><div className="account-avatar">{email.slice(0, 1).toUpperCase() || "E"}</div><div className="account-info"><strong>{email || "Tu cuenta"}</strong><span>Organizador</span></div><button className="icon-button" aria-label="Cerrar sesión" onClick={onSignOut}>↗</button></div></aside><main className="app-main"><div className="mobile-header"><Link to="/dashboard" className="brand">eventora<span>.</span></Link>{onSignOut && <button className="text-button" onClick={onSignOut}>Salir</button>}</div><div className="content-wrap">{children}</div></main></div>;
+}
+
+function PublicShell({ children }: { children: React.ReactNode }) {
+  return <main className="public-shell"><Link to="/" className="brand">eventora<span>.</span></Link><div className="public-content">{children}</div><p className="public-footer">Momentos que merecen quedarse. <strong>eventora.</strong></p></main>;
+}
+
+function NotFound() {
+  const navigate = useNavigate();
+  return <PublicShell><h1>No encontramos esta página</h1><button className="button primary" onClick={() => navigate("/")}>Volver al inicio</button></PublicShell>;
+}

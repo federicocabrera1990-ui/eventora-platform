@@ -1,2 +1,83 @@
-# eventora-platform
-eventora-platform
+# Eventora
+
+Eventora reúne los recuerdos de un evento: el anfitrión crea un evento, comparte un QR, modera los mensajes y muestra los aprobados en una pantalla en vivo. La interfaz está en español y funciona como una SPA con React, TypeScript y Vite.
+
+## Requisitos
+
+- Node.js 20.19+ o 22.12+ y npm.
+- Un proyecto Supabase propio para habilitar autenticación, eventos, mensajes y fotos.
+
+## Desarrollo local
+
+1. Instalá las dependencias:
+
+   ```sh
+   npm install
+   ```
+
+2. En Supabase, abrí **SQL Editor**, pegá el contenido de [`supabase/schema.sql`](./supabase/schema.sql) y ejecutalo. Crea las tablas, índices, políticas RLS, el bucket privado para fotos y la publicación de Realtime.
+3. En Supabase, abrí **Project Settings → API** y copiá la URL del proyecto y la clave publicable (`publishable`, o la clave heredada `anon`). Nunca uses `service_role` ni una clave secreta en el navegador.
+4. Copiá `.env.example` a `.env` y completá:
+
+   ```dotenv
+   VITE_SUPABASE_URL=https://TU-PROJECT-REF.supabase.co
+   VITE_SUPABASE_ANON_KEY=TU_CLAVE_PUBLICABLE
+   ```
+
+   Las variables `VITE_` se incluyen en el bundle público: solo deben contener la URL y la clave publicable de Supabase. La seguridad depende de RLS, no de ocultar esa clave.
+5. En **Authentication → URL Configuration**, agregá `http://localhost:5173` a Site URL / Redirect URLs.
+6. Iniciá la aplicación:
+
+   ```sh
+   npm run dev
+   ```
+
+   Abrí la dirección que Vite muestra (normalmente `http://localhost:5173`). Para comprobar la versión de producción: `npm run build` y luego `npm run preview`.
+
+El registro usa confirmación de correo si está habilitada en Supabase. Si el usuario no inicia sesión automáticamente después de registrarse, confirmá el correo y volvé a iniciar sesión.
+
+## Flujos disponibles
+
+- `/`: registro e inicio de sesión.
+- `/dashboard`: crear, editar y eliminar eventos propios.
+- `/events/:id`: QR, apertura/cierre de recepción y moderación de mensajes.
+- `/join/:publicId`: formulario público para enviar texto, nombre opcional y una foto JPG/PNG/WebP de hasta 5 MB.
+- `/live/:publicId`: pantalla pública que actualiza los mensajes aprobados cada cinco segundos.
+
+Las rutas de administración requieren una sesión. Los invitados no necesitan cuenta. Los mensajes nuevos quedan pendientes; únicamente el anfitrión del evento puede aprobarlos, devolverlos a pendientes o eliminarlos.
+
+## Seguridad y datos
+
+- `supabase/schema.sql` activa RLS y separa los eventos por `owner_id`; las operaciones de moderación se comprueban contra el propietario del evento.
+- Las funciones RPC públicas consultan un único evento por su identificador de invitación; los invitados no tienen lectura directa de las tablas de eventos o mensajes. Solo pueden insertar mensajes pendientes y subir fotos para eventos abiertos.
+- El bucket `event-photos` es privado. Las fotos se leen mediante URL firmadas solo para el anfitrión o cuando el mensaje fue aprobado.
+- No se usa ni se necesita `service_role` en el frontend. Para limitar spam antes de publicar, configurá CAPTCHA/rate limiting en Supabase o delante de los formularios; RLS no es un sistema de limitación de frecuencia.
+- El borrado de un evento elimina sus filas relacionadas, pero no elimina automáticamente los objetos del bucket. Eliminá esas fotos desde Storage si necesitás purgar también los archivos.
+
+## Publicar en GitHub y Cloudflare Pages
+
+El repositorio está preparado para GitHub: `.gitignore` excluye `.env`, `node_modules`, `dist` y archivos locales de Wrangler. No subas secretos.
+
+Para habilitar la lectura segura de fotos, instalá Supabase CLI y desplegá la función desde la raíz del proyecto:
+
+```sh
+supabase login
+supabase link --project-ref TU-PROJECT-REF
+supabase secrets set SUPABASE_SERVICE_ROLE_KEY=TU_SERVICE_ROLE_KEY
+supabase functions deploy event-photo-url
+```
+
+La clave `service_role` queda únicamente como secreto de Supabase Edge Functions; nunca la pongas en `.env`, Cloudflare Pages ni el código del navegador. La función valida el evento, el mensaje y su estado antes de firmar una URL temporal. El resto de los flujos no usa esa clave.
+
+En Cloudflare Pages, conectá el repositorio y configurá:
+
+- **Framework preset:** Vite
+- **Build command:** `npm run build`
+- **Build output directory:** `dist`
+- **Environment variables:** `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` (clave publicable)
+
+El archivo `public/_redirects` configura el fallback de rutas SPA. Después del primer deploy, agregá el dominio de Pages a **Authentication → URL Configuration → Redirect URLs** en Supabase. Las migraciones SQL de `supabase/` se ejecutan manualmente en el proyecto Supabase; Pages no las ejecuta.
+
+## Estado de configuración
+
+Este repositorio no incluye credenciales ni un proyecto Supabase conectado. La autenticación, persistencia y mensajes en vivo quedan habilitados al ejecutar el SQL e ingresar las credenciales propias en `.env` (y en las variables de Pages para producción). La vista segura de fotos requiere además desplegar la Edge Function y configurar su secreto `SUPABASE_SERVICE_ROLE_KEY`.
