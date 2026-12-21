@@ -19,7 +19,7 @@ Deno.serve(async (request: Request) => {
 
   const projectUrl = Deno.env.get("SUPABASE_URL");
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
-  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const serviceRoleKey = Deno.env.get("EVENTORA_SERVICE_ROLE_KEY");
   if (!projectUrl || !anonKey || !serviceRoleKey) {
     console.error("Faltan secretos requeridos para firmar fotos.");
     return response({ error: "La función de fotos no está configurada." }, 500);

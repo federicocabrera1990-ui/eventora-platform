@@ -60,18 +60,18 @@ El repositorio está preparado para GitHub: `.gitignore` excluye `.env`, `node_m
 
 Para conectar la **Supabase GitHub Integration**, elegí `federicocabrera1990-ui/eventora-platform` y usá `.` como *Working directory* (la carpeta `supabase/` está en la raíz). [`supabase/config.toml`](./supabase/config.toml) habilita migraciones y declara la Edge Function de fotos. No se necesita un workflow de GitHub Actions adicional.
 
-Las migraciones crean el esquema y configuran la publicación automática. Revisá las opciones de despliegue de la integración antes de habilitar **Deploy to production**: activarla aplica automáticamente las migraciones nuevas de `main` al proyecto. La migración `20261221233200_auto_publish_messages.sql` también publica los mensajes que estuvieran pendientes. Para ver fotos, además configurá `SUPABASE_SERVICE_ROLE_KEY` como secreto de la Edge Function en Supabase; nunca la guardes en GitHub ni en este repositorio.
+Las migraciones crean el esquema y configuran la publicación automática. Revisá las opciones de despliegue de la integración antes de habilitar **Deploy to production**: activarla aplica automáticamente las migraciones nuevas de `main` al proyecto. La migración `20261221233200_auto_publish_messages.sql` también publica los mensajes que estuvieran pendientes. Para ver fotos, además configurá `EVENTORA_SERVICE_ROLE_KEY` como secreto de la Edge Function en Supabase; nunca la guardes en GitHub ni en este repositorio.
 
 Para habilitar la lectura segura de fotos, instalá Supabase CLI y desplegá la función desde la raíz del proyecto:
 
 ```sh
 supabase login
 supabase link --project-ref TU-PROJECT-REF
-supabase secrets set SUPABASE_SERVICE_ROLE_KEY=TU_SERVICE_ROLE_KEY
+supabase secrets set EVENTORA_SERVICE_ROLE_KEY=TU_SECRET_KEY
 supabase functions deploy event-photo-url
 ```
 
-La clave `service_role` queda únicamente como secreto de Supabase Edge Functions; nunca la pongas en `.env`, Cloudflare Pages ni el código del navegador. La función valida el evento, el mensaje y su estado antes de firmar una URL temporal. El resto de los flujos no usa esa clave.
+La clave secreta queda únicamente en el secreto `EVENTORA_SERVICE_ROLE_KEY` de Supabase Edge Functions; nunca la pongas en `.env`, Cloudflare Pages ni el código del navegador. La función valida el evento, el mensaje y su estado antes de firmar una URL temporal. El resto de los flujos no usa esa clave.
 
 En Cloudflare Pages, conectá el repositorio y configurá:
 
@@ -84,4 +84,4 @@ El archivo `public/_redirects` configura el fallback de rutas SPA. Después del 
 
 ## Estado de configuración
 
-Este repositorio no incluye credenciales ni un proyecto Supabase conectado. La autenticación, persistencia y mensajes en vivo quedan habilitados al ejecutar el SQL e ingresar las credenciales propias en `.env` (y en las variables de Pages para producción). La vista segura de fotos requiere además desplegar la Edge Function y configurar su secreto `SUPABASE_SERVICE_ROLE_KEY`.
+Este repositorio no incluye credenciales ni un proyecto Supabase conectado. La autenticación, persistencia y mensajes en vivo quedan habilitados al ejecutar el SQL e ingresar las credenciales propias en `.env` (y en las variables de Pages para producción). La vista segura de fotos requiere además desplegar la Edge Function y configurar su secreto `EVENTORA_SERVICE_ROLE_KEY`.
