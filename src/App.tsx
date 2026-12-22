@@ -452,7 +452,13 @@ function GuestPage() {
       <form className="guest-form panel stack" onSubmit={submit}>
         <label>Tu nombre <span className="muted">(opcional)</span><input maxLength={80} value={guestName} onChange={(e) => setGuestName(e.target.value)} placeholder="¿Cómo te llamás?" /></label>
         <label>Dejá un mensaje<textarea maxLength={1000} rows={5} value={content} onChange={(e) => setContent(e.target.value)} placeholder="Escribí un deseo, una anécdota o unas palabras…" /></label>
-        <label className="upload-field">Sumá una foto <span className="muted">(JPG, PNG o WebP; las fotos de más de 1 MB se optimizan automáticamente)</span><input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />{photo && <span className="file-name">{photo.name}</span>}</label>
+        <div className="upload-field">
+          <p className="upload-title">Sumá una foto <span>OPCIONAL</span></p>
+          <p className="upload-hint">JPG, PNG o WebP. Las fotos grandes se optimizan automáticamente.</p>
+          <input className="visually-hidden-file" id="guest-photo" type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />
+          <label className="photo-picker-button" htmlFor="guest-photo"><span aria-hidden="true">📷</span>{photo ? "Elegir otra foto" : "Elegir una foto para compartir"}</label>
+          {photo ? <p className="file-name" aria-live="polite">Foto lista: {photo.name}</p> : <p className="upload-help">Después, tocá “Enviar mi recuerdo” para compartirla.</p>}
+        </div>
         {error && <p className="notice error" role="alert">{error}</p>}
         <button className="button primary wide" disabled={busy}>{busy ? busyLabel : "Enviar mi recuerdo ↗"}</button>
         <p className="privacy-note">Tu recuerdo aparecerá automáticamente en pantalla. No compartas información sensible.</p>
