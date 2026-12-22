@@ -80,7 +80,7 @@ En Cloudflare Pages, conectá el repositorio y configurá:
 - **Build output directory:** `dist`
 - **Environment variables:** `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` (clave publicable)
 
-El archivo `public/_redirects` configura el fallback de rutas SPA. Después del primer deploy, agregá el dominio de Pages a **Authentication → URL Configuration → Redirect URLs** en Supabase. Cloudflare Pages no ejecuta migraciones; estas se gestionan desde la Supabase GitHub Integration o manualmente en Supabase.
+Cloudflare maneja el fallback de rutas SPA automáticamente cuando no hay un `404.html`; en Workers Static Assets, usá `not_found_handling = "single-page-application"`. No agregues una regla `/* /index.html 200` en `public/_redirects`, porque puede crear un bucle al desplegar como Worker. Después del primer deploy, agregá el dominio público a **Authentication → URL Configuration → Redirect URLs** en Supabase. Cloudflare no ejecuta migraciones; estas se gestionan desde la Supabase GitHub Integration o manualmente en Supabase.
 
 ## Estado de configuración
 
