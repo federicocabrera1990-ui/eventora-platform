@@ -8,6 +8,8 @@ import type { EventRecord, GuestEvent, MessageRecord } from "./lib/types";
 
 const client = () => requireSupabase();
 const maxPhotoSize = 5 * 1024 * 1024;
+const photoOptimizationThreshold = 1024 * 1024;
+const targetPhotoSize = 1024 * 1024;
 const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : "Ocurrió un error inesperado.";
 const dateLabel = (value: string | null) =>
@@ -24,20 +26,20 @@ async function compressPhoto(file: File): Promise<File> {
       throw new Error("No se pudo preparar la foto. Elegí una imagen JPG, PNG o WebP.");
     }
 
-    const scale = Math.min(1, 1920 / Math.max(image.naturalWidth, image.naturalHeight));
+    const scale = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight));
     let width = Math.max(1, Math.round(image.naturalWidth * scale));
     let height = Math.max(1, Math.round(image.naturalHeight * scale));
     const canvas = document.createElement("canvas");
     const context = canvas.getContext("2d");
     if (!context) throw new Error("No se pudo preparar la foto en este navegador.");
 
-    for (let attempt = 0; attempt < 6; attempt++) {
+    for (let attempt = 0; attempt < 7; attempt++) {
       canvas.width = width;
       canvas.height = height;
       context.fillStyle = "#fff";
       context.fillRect(0, 0, width, height);
       context.drawImage(image, 0, 0, width, height);
-      const quality = Math.max(0.55, 0.84 - attempt * 0.06);
+      const quality = Math.max(0.52, 0.82 - attempt * 0.05);
       const blob = await new Promise<Blob>((resolve, reject) => {
         canvas.toBlob(
           (result) => result ? resolve(result) : reject(new Error("No se pudo comprimir la foto.")),
@@ -45,12 +47,14 @@ async function compressPhoto(file: File): Promise<File> {
           quality,
         );
       });
-      if (blob.size <= maxPhotoSize) {
+      if (blob.size <= targetPhotoSize || (attempt === 6 && blob.size <= maxPhotoSize)) {
         const name = file.name.replace(/\.[^.]+$/, "") || "recuerdo";
         return new File([blob], `${name}.jpg`, { type: "image/jpeg", lastModified: Date.now() });
       }
-      width = Math.max(1, Math.floor(width * 0.8));
-      height = Math.max(1, Math.floor(height * 0.8));
+      if (attempt % 2 === 1) {
+        width = Math.max(1, Math.floor(width * 0.85));
+        height = Math.max(1, Math.floor(height * 0.85));
+      }
     }
 
     throw new Error("No se pudo reducir la foto a menos de 5 MB. Elegí otra imagen.");
@@ -390,11 +394,11 @@ function GuestPage() {
     eventSubmit.preventDefault();
     if (!event || (!content.trim() && !photo)) { setError("Escribí un mensaje o elegí una foto."); return; }
     setBusy(true); setError("");
-    setBusyLabel(photo ? "Preparando la foto…" : "Enviando tu mensaje…");
+    setBusyLabel(photo ? "Reduciendo y preparando la foto…" : "Enviando tu mensaje…");
     try {
       if (photo) {
         if (!["image/jpeg", "image/png", "image/webp"].includes(photo.type)) throw new Error("Usá una imagen JPG, PNG o WebP.");
-        const uploadPhoto = photo.size > maxPhotoSize ? await compressPhoto(photo) : photo;
+        const uploadPhoto = photo.size > photoOptimizationThreshold ? await compressPhoto(photo) : photo;
         setBusyLabel("Subiendo la foto…");
         const form = new FormData();
         form.set("public_id", event.public_id);
@@ -438,7 +442,7 @@ function GuestPage() {
       <form className="guest-form panel stack" onSubmit={submit}>
         <label>Tu nombre <span className="muted">(opcional)</span><input maxLength={80} value={guestName} onChange={(e) => setGuestName(e.target.value)} placeholder="¿Cómo te llamás?" /></label>
         <label>Dejá un mensaje<textarea maxLength={1000} rows={5} value={content} onChange={(e) => setContent(e.target.value)} placeholder="Escribí un deseo, una anécdota o unas palabras…" /></label>
-        <label className="upload-field">Sumá una foto <span className="muted">(JPG, PNG o WebP; las fotos grandes se comprimen automáticamente)</span><input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />{photo && <span className="file-name">{photo.name}</span>}</label>
+        <label className="upload-field">Sumá una foto <span className="muted">(JPG, PNG o WebP; las fotos de más de 1 MB se optimizan automáticamente)</span><input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />{photo && <span className="file-name">{photo.name}</span>}</label>
         {error && <p className="notice error" role="alert">{error}</p>}
         <button className="button primary wide" disabled={busy}>{busy ? busyLabel : "Enviar mi recuerdo ↗"}</button>
         <p className="privacy-note">Tu recuerdo aparecerá automáticamente en pantalla. No compartas información sensible.</p>
