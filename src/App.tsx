@@ -20,6 +20,7 @@ const liveThemeOptions: { value: LiveTheme; label: string; description: string }
   { value: "elegant", label: "Noche elegante", description: "Oscuro con detalles dorados" },
   { value: "fiesta", label: "Fiesta luminosa", description: "Claro, cálido y alegre" },
   { value: "purple", label: "Muro morado", description: "Foto tipo polaroid con nombre y mensaje" },
+  { value: "magazine", label: "Revista", description: "Cada invitado en la tapa de los XV" },
 ];
 const slideshowIntervalOptions: { value: SlideshowInterval; label: string }[] = [
   { value: 5, label: "5 segundos" },
@@ -369,7 +370,8 @@ function EventManager() {
   const selectedTheme = draftLiveTheme ?? event.live_theme;
   const selectedSlideshowInterval = draftSlideshowInterval ?? event.slideshow_interval;
   const purpleThemeSelected = selectedTheme === "purple";
-  const displaySettingsChanged = selectedTheme !== event.live_theme || selectedSlideshowInterval !== event.slideshow_interval;
+  const singlePhotoThemeSelected = purpleThemeSelected || selectedTheme === "magazine";
+  const displaySettingsChanged = selectedTheme !== event.live_theme || (!singlePhotoThemeSelected && selectedSlideshowInterval !== event.slideshow_interval);
   return (
     <AppFrame onSignOut={signOut}>
       <Link to="/dashboard" className="back-link">← Todos los eventos</Link>
@@ -392,7 +394,7 @@ function EventManager() {
           </div>
         </fieldset>
         <div className="display-settings-controls">
-          {purpleThemeSelected ? <div className="interval-setting"><strong>Rotación del Muro morado</strong><span>Una foto nueva cada 8 segundos.</span></div> : <label className="interval-setting">Mover la galería cada
+          {singlePhotoThemeSelected ? <div className="interval-setting"><strong>Rotación de {selectedTheme === "magazine" ? "Revista" : "Muro morado"}</strong><span>Una publicación nueva cada 8 segundos.</span></div> : <label className="interval-setting">Mover la galería cada
             <select value={selectedSlideshowInterval} disabled={savingDisplaySettings} onChange={(changeEvent) => {
               const selected = slideshowIntervalOptions.find((option) => option.value === Number(changeEvent.currentTarget.value));
               if (selected) { setDraftSlideshowInterval(selected.value === event.slideshow_interval ? null : selected.value); setDisplaySettingsSaved(false); }
@@ -402,7 +404,7 @@ function EventManager() {
           </label>}
           <button className="button primary" disabled={!displaySettingsChanged || savingDisplaySettings} onClick={() => void saveDisplaySettings()}>{savingDisplaySettings ? "Guardando…" : "Guardar cambios de pantalla"}</button>
         </div>
-        <p className="display-settings-help">{purpleThemeSelected ? "Muro morado muestra una foto por vez, prioriza las más nuevas y busca publicaciones nuevas cada 15 segundos." : "Las fotos nuevas aparecen primero y la pantalla se actualiza sola cada 5 segundos."}</p>
+        <p className="display-settings-help">{singlePhotoThemeSelected ? `${selectedTheme === "magazine" ? "Revista presenta cada invitado en una tapa de dos páginas" : "Muro morado muestra una foto por vez"}, prioriza las publicaciones más nuevas y busca novedades cada 15 segundos.` : "Las fotos nuevas aparecen primero y la pantalla se actualiza sola cada 5 segundos."}</p>
         {displaySettingsError && <p className="notice error" role="alert">{displaySettingsError}</p>}
         {displaySettingsSaved && <p className="notice" role="status">Estilo guardado. La pantalla en vivo se actualizará en unos segundos.</p>}
       </section>
@@ -561,10 +563,10 @@ function LivePage() {
   const [loading, setLoading] = useState(true);
   const [galleryCapacity, setGalleryCapacity] = useState(() => photoGalleryCapacityFor(window.innerWidth));
   const [rotationIndex, setRotationIndex] = useState(0);
-  const [purpleSlide, setPurpleSlide] = useState<{ photo: MessageRecord & { photo_path: string }; url: string; cycle: number } | null>(null);
-  const [purpleLoadFailed, setPurpleLoadFailed] = useState(false);
-  const [purpleLeaving, setPurpleLeaving] = useState(false);
-  const purpleCycle = useRef(0);
+  const [singlePhotoSlide, setSinglePhotoSlide] = useState<{ photo: MessageRecord & { photo_path: string }; url: string; cycle: number } | null>(null);
+  const [singlePhotoLoadFailed, setSinglePhotoLoadFailed] = useState(false);
+  const [singlePhotoLeaving, setSinglePhotoLeaving] = useState(false);
+  const singlePhotoCycle = useRef(0);
   async function load() {
     const { data: eventData, error: eventError } = await client().rpc("get_public_event", { p_public_id: publicId }).maybeSingle();
     if (eventError) { setError(eventError.message); setLoading(false); return; }
@@ -577,7 +579,7 @@ function LivePage() {
   }
   useEffect(() => { void load(); }, [publicId]);
   useEffect(() => {
-    const pollInterval = event?.live_theme === "purple" ? 15000 : 5000;
+    const pollInterval = event?.live_theme === "purple" || event?.live_theme === "magazine" ? 15000 : 5000;
     const timer = window.setInterval(() => { void load(); }, pollInterval);
     return () => window.clearInterval(timer);
   }, [publicId, event?.live_theme]);
@@ -590,19 +592,19 @@ function LivePage() {
     (message): message is MessageRecord & { photo_path: string } => message.status === "approved" && Boolean(message.photo_path),
   );
   const photoSignature = approvedPhotos.map((photo) => `${photo.id}:${photo.photo_path}`).join("|");
-  const isPurpleTheme = event?.live_theme === "purple";
+  const isSinglePhotoTheme = event?.live_theme === "purple" || event?.live_theme === "magazine";
   const rotationInterval = event?.slideshow_interval ?? 8;
-  useEffect(() => { setRotationIndex(0); }, [photoSignature, galleryCapacity, isPurpleTheme]);
+  useEffect(() => { setRotationIndex(0); }, [photoSignature, galleryCapacity, isSinglePhotoTheme]);
   useEffect(() => {
-    if (isPurpleTheme || approvedPhotos.length <= 1) return;
+    if (isSinglePhotoTheme || approvedPhotos.length <= 1) return;
     const timer = window.setInterval(() => setRotationIndex((current) => (current + 1) % approvedPhotos.length), rotationInterval * 1000);
     return () => window.clearInterval(timer);
-  }, [approvedPhotos.length, isPurpleTheme, rotationInterval]);
+  }, [approvedPhotos.length, isSinglePhotoTheme, rotationInterval]);
   useEffect(() => {
-    if (!isPurpleTheme || approvedPhotos.length === 0) {
-      setPurpleSlide(null);
-      setPurpleLoadFailed(false);
-      setPurpleLeaving(false);
+    if (!isSinglePhotoTheme || approvedPhotos.length === 0) {
+      setSinglePhotoSlide(null);
+      setSinglePhotoLoadFailed(false);
+      setSinglePhotoLeaving(false);
       return;
     }
 
@@ -631,9 +633,9 @@ function LivePage() {
       if (!active) return;
       hasDisplayedPhoto = true;
       setRotationIndex(index);
-      setPurpleLoadFailed(false);
-      setPurpleLeaving(false);
-      setPurpleSlide({ photo, url, cycle: ++purpleCycle.current });
+      setSinglePhotoLoadFailed(false);
+      setSinglePhotoLeaving(false);
+      setSinglePhotoSlide({ photo, url, cycle: ++singlePhotoCycle.current });
       timer = window.setTimeout(() => { void showNext((index + 1) % approvedPhotos.length); }, 8000);
     }
 
@@ -646,8 +648,9 @@ function LivePage() {
           const url = await getPreloadedUrl(photo);
           if (!active) return;
           if (hasDisplayedPhoto) {
-            setPurpleLeaving(true);
-            timer = window.setTimeout(() => present(photo, url, nextIndex), 700);
+            setSinglePhotoLeaving(true);
+            const flipDuration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 700;
+            timer = window.setTimeout(() => present(photo, url, nextIndex), flipDuration);
           } else {
             present(photo, url, nextIndex);
           }
@@ -658,21 +661,21 @@ function LivePage() {
       }
 
       if (!active) return;
-      setPurpleSlide(null);
-      setPurpleLoadFailed(true);
-      setPurpleLeaving(false);
+      setSinglePhotoSlide(null);
+      setSinglePhotoLoadFailed(true);
+      setSinglePhotoLeaving(false);
       timer = window.setTimeout(() => { void showNext(0); }, 15000);
     }
 
-    setPurpleSlide(null);
-    setPurpleLoadFailed(false);
-    setPurpleLeaving(false);
+    setSinglePhotoSlide(null);
+    setSinglePhotoLoadFailed(false);
+    setSinglePhotoLeaving(false);
     void showNext(0);
     return () => {
       active = false;
       if (timer !== undefined) window.clearTimeout(timer);
     };
-  }, [isPurpleTheme, photoSignature, publicId]);
+  }, [isSinglePhotoTheme, photoSignature, publicId]);
   const visiblePhotos = Array.from(
     { length: Math.min(galleryCapacity, approvedPhotos.length) },
     (_, index) => approvedPhotos[(rotationIndex + index) % approvedPhotos.length],
@@ -692,30 +695,56 @@ function LivePage() {
     }
   }
 
-  if (isPurpleTheme) {
-    const commentLength = purpleSlide?.photo.content?.length ?? 0;
+  if (isSinglePhotoTheme) {
+    const commentLength = singlePhotoSlide?.photo.content?.length ?? 0;
     const commentSize = commentLength > 160 ? "2.2vmax" : commentLength > 70 ? "3vmax" : "4.5vmax";
+    if (event?.live_theme === "magazine") {
+      return <main className="magazine-screen" onClick={() => void toggleFullscreen()}>
+        <div className={`magazine-book${singlePhotoLeaving ? " is-turning" : ""}`} aria-live="polite">
+          <figure className="magazine-cover">
+            {singlePhotoSlide && <img
+              src={singlePhotoSlide.url}
+              alt={singlePhotoSlide.photo.guest_name ? `Foto compartida por ${singlePhotoSlide.photo.guest_name}` : "Foto compartida"}
+            />}
+            <h1>LU</h1>
+            <p>Mis XV años</p>
+          </figure>
+          <section className="magazine-page">
+            <div className="magazine-copy">
+              {singlePhotoSlide ? <>
+                <blockquote style={{ fontSize: `clamp(24px, ${commentLength > 300 ? "1.8vmin" : commentLength > 160 ? "2.5vmin" : commentSize}, 90px)` }}>{singlePhotoSlide.photo.content ?? ""}</blockquote>
+                <p className="magazine-name">{singlePhotoSlide.photo.guest_name ?? ""}</p>
+              </> : <p className="magazine-empty" role="status">
+                {approvedPhotos.length === 0 ? "Subí tu foto y salí en la tapa" : singlePhotoLoadFailed ? "No se pudo cargar ninguna foto. Reintentando…" : "Cargando foto…"}
+              </p>}
+            </div>
+            {event && <aside className="magazine-qr">
+              <InviteQr publicId={event.public_id} size={150} />
+              <div><strong>Salí en la tapa</strong><span>Apuntá la cámara del celular al QR y tocá el enlace para subir tu foto y saludo.</span></div>
+            </aside>}
+          </section>
+        </div>
+        {error && <p className="magazine-error" role="alert">{error}</p>}
+      </main>;
+    }
+
     return <main className="purple-screen live-theme-purple" onClick={() => void toggleFullscreen()}>
-      <div
-        className="purple-background"
-        aria-hidden="true"
-        style={purpleSlide ? { backgroundImage: `url("${purpleSlide.url}")` } : undefined}
-      />
+      <div className="purple-background" aria-hidden="true" style={singlePhotoSlide ? { backgroundImage: `url("${singlePhotoSlide.url}")` } : undefined} />
       <h1 className="purple-event-title">{event?.title ?? ""}</h1>
       <section className="purple-content" aria-live="polite">
-        {purpleSlide ? <div className={`purple-stage${purpleLeaving ? " sale" : ""}`} key={purpleSlide.cycle}>
+        {singlePhotoSlide ? <div className={`purple-stage${singlePhotoLeaving ? " sale" : ""}`} key={singlePhotoSlide.cycle}>
           <figure className="purple-print">
             <img
-              src={purpleSlide.url}
-              alt={purpleSlide.photo.guest_name ? `Foto compartida por ${purpleSlide.photo.guest_name}` : "Foto compartida"}
+              src={singlePhotoSlide.url}
+              alt={singlePhotoSlide.photo.guest_name ? `Foto compartida por ${singlePhotoSlide.photo.guest_name}` : "Foto compartida"}
             />
           </figure>
           <div className="purple-copy">
-            <blockquote style={{ fontSize: `clamp(20px, ${commentSize}, 96px)` }}>{purpleSlide.photo.content ?? ""}</blockquote>
-            <p className="purple-name">{purpleSlide.photo.guest_name ?? ""}</p>
+            <blockquote style={{ fontSize: `clamp(20px, ${commentSize}, 96px)` }}>{singlePhotoSlide.photo.content ?? ""}</blockquote>
+            <p className="purple-name">{singlePhotoSlide.photo.guest_name ?? ""}</p>
           </div>
         </div> : <p className="purple-empty" role="status">
-          {approvedPhotos.length === 0 ? "Sube tu foto y aparecerá aquí" : purpleLoadFailed ? "No se pudo cargar ninguna foto. Reintentando…" : "Cargando foto…"}
+          {approvedPhotos.length === 0 ? "Sube tu foto y aparecerá aquí" : singlePhotoLoadFailed ? "No se pudo cargar ninguna foto. Reintentando…" : "Cargando foto…"}
         </p>}
       </section>
       {error && <p className="purple-error" role="alert">{error}</p>}
@@ -723,7 +752,7 @@ function LivePage() {
         <InviteQr publicId={event.public_id} size={180} />
         <strong>Sube tu foto</strong>
       </aside>}
-      {purpleSlide && <div className="purple-progress" key={purpleSlide.cycle} />}
+      {singlePhotoSlide && <div className="purple-progress" key={singlePhotoSlide.cycle} />}
     </main>;
   }
 
