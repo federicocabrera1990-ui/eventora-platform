@@ -14,8 +14,9 @@ const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : "Ocurrió un error inesperado.";
 const dateLabel = (value: string | null) =>
   value ? new Date(value).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" }) : "Fecha por definir";
+const photoGalleryCapacityFor = (width: number) => width <= 700 ? 3 : width <= 1000 ? 4 : 5;
 const liveThemeOptions: { value: LiveTheme; label: string; description: string }[] = [
-  { value: "neon", label: "DJ neón", description: "Oscuro, moderno y colorido" },
+  { value: "neon", label: "Diseño de referencia", description: "Mosaico cálido y simple" },
   { value: "elegant", label: "Noche elegante", description: "Oscuro con detalles dorados" },
   { value: "fiesta", label: "Fiesta luminosa", description: "Claro, cálido y alegre" },
 ];
@@ -376,7 +377,7 @@ function EventManager() {
           </div>
         </fieldset>
         <div className="display-settings-controls">
-          <label className="interval-setting">Cambiar de recuerdo cada
+          <label className="interval-setting">Mover la galería cada
             <select value={selectedSlideshowInterval} disabled={savingDisplaySettings} onChange={(changeEvent) => {
               const selected = slideshowIntervalOptions.find((option) => option.value === Number(changeEvent.currentTarget.value));
               if (selected) { setDraftSlideshowInterval(selected.value === event.slideshow_interval ? null : selected.value); setDisplaySettingsSaved(false); }
@@ -543,7 +544,8 @@ function LivePage() {
   const [messages, setMessages] = useState<MessageRecord[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [slideIndex, setSlideIndex] = useState(0);
+  const [galleryCapacity, setGalleryCapacity] = useState(() => photoGalleryCapacityFor(window.innerWidth));
+  const [rotationIndex, setRotationIndex] = useState(0);
   async function load() {
     const { data: eventData, error: eventError } = await client().rpc("get_public_event", { p_public_id: publicId }).maybeSingle();
     if (eventError) { setError(eventError.message); setLoading(false); return; }
@@ -559,38 +561,66 @@ function LivePage() {
     const timer = window.setInterval(() => { void load(); }, 5000);
     return () => window.clearInterval(timer);
   }, [publicId]);
-  const messageSignature = messages.map((message) => message.id).join("|");
-  useEffect(() => { setSlideIndex(0); }, [messageSignature]);
-  const slideshowInterval = event?.slideshow_interval ?? 8;
   useEffect(() => {
-    if (messages.length <= 1) return;
-    const timer = window.setInterval(() => setSlideIndex((current) => (current + 1) % messages.length), slideshowInterval * 1000);
+    const updateCapacity = () => setGalleryCapacity(photoGalleryCapacityFor(window.innerWidth));
+    window.addEventListener("resize", updateCapacity);
+    return () => window.removeEventListener("resize", updateCapacity);
+  }, []);
+  const approvedPhotos = messages.filter(
+    (message): message is MessageRecord & { photo_path: string } => message.status === "approved" && Boolean(message.photo_path),
+  );
+  const photoSignature = approvedPhotos.map((photo) => photo.id).join("|");
+  const rotationInterval = event?.slideshow_interval ?? 8;
+  useEffect(() => { setRotationIndex(0); }, [photoSignature, galleryCapacity]);
+  useEffect(() => {
+    if (approvedPhotos.length <= 1) return;
+    const timer = window.setInterval(() => setRotationIndex((current) => (current + 1) % approvedPhotos.length), rotationInterval * 1000);
     return () => window.clearInterval(timer);
-  }, [messages.length, slideshowInterval]);
-  const currentMessage = messages[slideIndex] ?? messages[0];
-  return <main className={`live-screen live-theme-${event?.live_theme ?? "neon"}`}>
-    <header className="live-header"><Link to="/" className="brand">fefo_dj<span>_</span></Link><span className="live-indicator"><i /> EN VIVO</span></header>
-    <section className="live-hero">
-      <div className="live-title"><p className="eyebrow">RECUERDOS COMPARTIDOS</p><h1>{event?.title || (loading ? "Cargando evento…" : "No encontramos este evento")}</h1><p className="muted">Las fotos y mensajes pasan automáticamente. Lo nuevo aparece primero.</p></div>
-      {event?.is_open && <aside className="live-invite"><div className="live-invite-copy"><p className="eyebrow">PASO 1 · PARTICIPÁ</p><h2>Compartí tu recuerdo</h2><p className="muted">Escaneá el QR para enviar una foto o un mensaje.</p></div><InviteQr publicId={event.public_id} size={156} /></aside>}
+  }, [approvedPhotos.length, rotationInterval]);
+  const visiblePhotos = Array.from(
+    { length: Math.min(galleryCapacity, approvedPhotos.length) },
+    (_, index) => approvedPhotos[(rotationIndex + index) % approvedPhotos.length],
+  );
+  const galleryClass = galleryCapacity === 3 ? "photo-gallery-mobile" : galleryCapacity === 4 ? "photo-gallery-tablet" : "photo-gallery-desktop";
+  return <main className={`photo-screen live-theme-${event?.live_theme ?? "neon"}`}>
+    <header className="photo-header">
+      <div className="photo-brand">fefo_dj<span>_</span></div>
+      <div className="photo-event-name">Galería del evento <strong>{event?.title ?? ""}</strong></div>
+    </header>
+    <section className="photo-main">
+      <div className="photo-content">
+        <div className="photo-heading">
+          <div><h1>Fotos de todos</h1><p>Escaneá el QR, compartí la tuya y mirá las que van llegando.</p></div>
+          <div className="photo-live">Actualizando en vivo</div>
+        </div>
+        {error && <p className="notice error" role="alert">{error}</p>}
+        {visiblePhotos.length > 0 ? <section className={`photo-gallery ${galleryClass} photo-gallery-count-${visiblePhotos.length}`} aria-label="Fotos aprobadas">
+          {visiblePhotos.map((photo) => <article className="photo-card" key={photo.id}>
+            <PhotoDisplay
+              path={photo.photo_path}
+              publicId={publicId}
+              alt={photo.guest_name ? `Foto compartida por ${photo.guest_name}` : "Foto compartida"}
+              className="gallery-photo"
+            />
+            <div className="photo-meta">
+              {photo.guest_name && <div className="photo-name">{photo.guest_name}</div>}
+              {photo.content && <div className="photo-message">{photo.content}</div>}
+            </div>
+          </article>)}
+        </section> : <div className="photo-empty">{loading ? "Cargando fotos…" : event ? "Todavía no hay fotos aprobadas." : "No encontramos este evento."}</div>}
+      </div>
+      <aside className="photo-sidebar">
+        {event && <section className="photo-qr-panel">
+          <h2>Sumá tu foto</h2>
+          <p>Escaneá el código con la cámara del celular y compartí tu momento.</p>
+          <div className="photo-qr"><InviteQr publicId={event.public_id} size={164} /></div>
+          <div className="photo-qr-label">ESCANEÁ Y COMPARTÍ</div>
+          <div className="photo-qr-url">{window.location.origin}/join/{event.public_id}</div>
+        </section>}
+        <div className="photo-hint">Las fotos aprobadas aparecen primero las más recientes. La galería va cambiando sola para que todos tengan su momento.</div>
+      </aside>
     </section>
-    {error && <p className="notice error" role="alert">{error}</p>}
-    {event && !event.is_open && <p className="notice">Los envíos están pausados. Avisale al organizador si querés compartir un recuerdo.</p>}
-    {currentMessage ? <>
-      <section className="live-slideshow" aria-label="Presentación automática de recuerdos">
-        <article className={`live-slide${currentMessage.photo_path ? "" : " live-slide--text"}`} key={currentMessage.id}>
-          {currentMessage.photo_path && <PhotoDisplay path={currentMessage.photo_path} publicId={publicId} alt={`Recuerdo de ${currentMessage.guest_name || "un invitado"}`} className="live-slide-photo" />}
-          <div className="live-slide-shade" aria-hidden="true" />
-          <div className="live-slide-caption">
-            <p className="live-slide-kicker">{currentMessage.photo_path ? "UN RECUERDO COMPARTIDO" : "UN MENSAJE PARA RECORDAR"}</p>
-            {currentMessage.content && <p className="live-slide-message">{currentMessage.content}</p>}
-            <footer><span>♥</span> {currentMessage.guest_name || "Un invitado"}</footer>
-          </div>
-        </article>
-      </section>
-      <p className="live-slideshow-status" aria-live="off">{messages.length > 1 ? `Recuerdo ${slideIndex + 1} de ${messages.length} · cambia cada ${slideshowInterval} segundos` : "El recuerdo más reciente · los nuevos aparecerán acá"}</p>
-    </> : event && !loading && <div className="live-empty"><span>✳</span><h2>Los recuerdos están por llegar</h2><p>Cuando alguien envíe una foto o mensaje, aparecerá acá automáticamente.</p></div>}
-    <footer className="live-footer">Una celebración compartida con <strong>fefo_dj_</strong></footer>
+    <footer className="photo-footer"><span>fefo_dj_</span><span>{approvedPhotos.length} fotos aprobadas · de más nuevas a más antiguas</span></footer>
   </main>;
 }
 
