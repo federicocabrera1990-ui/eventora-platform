@@ -1,12 +1,10 @@
 alter table public.events
-  add column live_theme text not null default 'neon',
-  add column slideshow_interval integer not null default 8,
-  add constraint events_live_theme_check
+  add column if not exists live_theme text not null default 'neon'
     check (live_theme in ('neon', 'elegant', 'fiesta')),
-  add constraint events_slideshow_interval_check
+  add column if not exists slideshow_interval integer not null default 8
     check (slideshow_interval in (5, 8, 12, 15));
 
-drop function public.get_public_event(uuid);
+drop function if exists public.get_public_event(uuid);
 
 create function public.get_public_event(p_public_id uuid)
 returns table (
