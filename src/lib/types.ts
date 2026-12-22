@@ -1,6 +1,6 @@
 import { supabase as clientRef } from "./supabase";
 
-export type LiveTheme = "neon" | "elegant" | "fiesta";
+export type LiveTheme = "neon" | "elegant" | "fiesta" | "purple";
 export type SlideshowInterval = 5 | 8 | 12 | 15;
 
 export type EventRecord = {

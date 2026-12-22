@@ -19,6 +19,7 @@ const liveThemeOptions: { value: LiveTheme; label: string; description: string }
   { value: "neon", label: "Diseño de referencia", description: "Mosaico cálido y simple" },
   { value: "elegant", label: "Noche elegante", description: "Oscuro con detalles dorados" },
   { value: "fiesta", label: "Fiesta luminosa", description: "Claro, cálido y alegre" },
+  { value: "purple", label: "Muro morado", description: "Foto tipo polaroid con nombre y mensaje" },
 ];
 const slideshowIntervalOptions: { value: SlideshowInterval; label: string }[] = [
   { value: 5, label: "5 segundos" },
@@ -73,6 +74,19 @@ async function compressPhoto(file: File): Promise<File> {
   } finally {
     URL.revokeObjectURL(sourceUrl);
   }
+}
+
+function preloadImage(source: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve();
+    image.onerror = () => reject(new Error("La imagen no se pudo cargar."));
+    image.src = source;
+    if (image.complete) {
+      if (image.naturalWidth > 0) resolve();
+      else reject(new Error("La imagen no se pudo cargar."));
+    }
+  });
 }
 
 export default function App() {
@@ -354,6 +368,7 @@ function EventManager() {
   const joinUrl = `${window.location.origin}/join/${event.public_id}`;
   const selectedTheme = draftLiveTheme ?? event.live_theme;
   const selectedSlideshowInterval = draftSlideshowInterval ?? event.slideshow_interval;
+  const purpleThemeSelected = selectedTheme === "purple";
   const displaySettingsChanged = selectedTheme !== event.live_theme || selectedSlideshowInterval !== event.slideshow_interval;
   return (
     <AppFrame onSignOut={signOut}>
@@ -364,7 +379,7 @@ function EventManager() {
         <div className="display-settings-heading">
           <p className="eyebrow">PERSONALIZÁ TU EVENTO</p>
           <h2>Estilo de la pantalla en vivo</h2>
-          <p className="muted">Elegí un diseño y la velocidad con que pasan los recuerdos.</p>
+          <p className="muted">Elegí cómo querés mostrar los recuerdos en la pantalla.</p>
         </div>
         <fieldset className="theme-fieldset">
           <legend>Elegí un estilo</legend>
@@ -377,17 +392,17 @@ function EventManager() {
           </div>
         </fieldset>
         <div className="display-settings-controls">
-          <label className="interval-setting">Mover la galería cada
+          {purpleThemeSelected ? <div className="interval-setting"><strong>Rotación del Muro morado</strong><span>Una foto nueva cada 8 segundos.</span></div> : <label className="interval-setting">Mover la galería cada
             <select value={selectedSlideshowInterval} disabled={savingDisplaySettings} onChange={(changeEvent) => {
               const selected = slideshowIntervalOptions.find((option) => option.value === Number(changeEvent.currentTarget.value));
               if (selected) { setDraftSlideshowInterval(selected.value === event.slideshow_interval ? null : selected.value); setDisplaySettingsSaved(false); }
             }}>
               {slideshowIntervalOptions.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}
             </select>
-          </label>
+          </label>}
           <button className="button primary" disabled={!displaySettingsChanged || savingDisplaySettings} onClick={() => void saveDisplaySettings()}>{savingDisplaySettings ? "Guardando…" : "Guardar cambios de pantalla"}</button>
         </div>
-        <p className="display-settings-help">Las fotos nuevas aparecen primero y la pantalla se actualiza sola cada 5 segundos.</p>
+        <p className="display-settings-help">{purpleThemeSelected ? "Muro morado muestra una foto por vez, prioriza las más nuevas y busca publicaciones nuevas cada 15 segundos." : "Las fotos nuevas aparecen primero y la pantalla se actualiza sola cada 5 segundos."}</p>
         {displaySettingsError && <p className="notice error" role="alert">{displaySettingsError}</p>}
         {displaySettingsSaved && <p className="notice" role="status">Estilo guardado. La pantalla en vivo se actualizará en unos segundos.</p>}
       </section>
@@ -546,6 +561,10 @@ function LivePage() {
   const [loading, setLoading] = useState(true);
   const [galleryCapacity, setGalleryCapacity] = useState(() => photoGalleryCapacityFor(window.innerWidth));
   const [rotationIndex, setRotationIndex] = useState(0);
+  const [purpleSlide, setPurpleSlide] = useState<{ photo: MessageRecord & { photo_path: string }; url: string; cycle: number } | null>(null);
+  const [purpleLoadFailed, setPurpleLoadFailed] = useState(false);
+  const [purpleLeaving, setPurpleLeaving] = useState(false);
+  const purpleCycle = useRef(0);
   async function load() {
     const { data: eventData, error: eventError } = await client().rpc("get_public_event", { p_public_id: publicId }).maybeSingle();
     if (eventError) { setError(eventError.message); setLoading(false); return; }
@@ -556,11 +575,12 @@ function LivePage() {
     else { setError(""); setMessages(data as MessageRecord[]); }
     setLoading(false);
   }
+  useEffect(() => { void load(); }, [publicId]);
   useEffect(() => {
-    void load();
-    const timer = window.setInterval(() => { void load(); }, 5000);
+    const pollInterval = event?.live_theme === "purple" ? 15000 : 5000;
+    const timer = window.setInterval(() => { void load(); }, pollInterval);
     return () => window.clearInterval(timer);
-  }, [publicId]);
+  }, [publicId, event?.live_theme]);
   useEffect(() => {
     const updateCapacity = () => setGalleryCapacity(photoGalleryCapacityFor(window.innerWidth));
     window.addEventListener("resize", updateCapacity);
@@ -569,19 +589,143 @@ function LivePage() {
   const approvedPhotos = messages.filter(
     (message): message is MessageRecord & { photo_path: string } => message.status === "approved" && Boolean(message.photo_path),
   );
-  const photoSignature = approvedPhotos.map((photo) => photo.id).join("|");
+  const photoSignature = approvedPhotos.map((photo) => `${photo.id}:${photo.photo_path}`).join("|");
+  const isPurpleTheme = event?.live_theme === "purple";
   const rotationInterval = event?.slideshow_interval ?? 8;
-  useEffect(() => { setRotationIndex(0); }, [photoSignature, galleryCapacity]);
+  useEffect(() => { setRotationIndex(0); }, [photoSignature, galleryCapacity, isPurpleTheme]);
   useEffect(() => {
-    if (approvedPhotos.length <= 1) return;
+    if (isPurpleTheme || approvedPhotos.length <= 1) return;
     const timer = window.setInterval(() => setRotationIndex((current) => (current + 1) % approvedPhotos.length), rotationInterval * 1000);
     return () => window.clearInterval(timer);
-  }, [approvedPhotos.length, rotationInterval]);
+  }, [approvedPhotos.length, isPurpleTheme, rotationInterval]);
+  useEffect(() => {
+    if (!isPurpleTheme || approvedPhotos.length === 0) {
+      setPurpleSlide(null);
+      setPurpleLoadFailed(false);
+      setPurpleLeaving(false);
+      return;
+    }
+
+    let active = true;
+    let hasDisplayedPhoto = false;
+    let timer: number | undefined;
+    const imageUrlCache = new Map<string, { url: string; expiresAt: number }>();
+
+    async function getPreloadedUrl(photo: MessageRecord & { photo_path: string }) {
+      const cached = imageUrlCache.get(photo.photo_path);
+      if (cached && cached.expiresAt > Date.now()) return cached.url;
+
+      const { data, error: invokeError } = await client().functions.invoke<{ signedUrl: string }>(
+        "event-photo-url",
+        { body: { public_id: publicId, photo_path: photo.photo_path } },
+      );
+      if (invokeError) throw invokeError;
+      if (!data?.signedUrl) throw new Error("La función de fotos no devolvió una URL firmada.");
+
+      await preloadImage(data.signedUrl);
+      imageUrlCache.set(photo.photo_path, { url: data.signedUrl, expiresAt: Date.now() + 50 * 60 * 1000 });
+      return data.signedUrl;
+    }
+
+    function present(photo: MessageRecord & { photo_path: string }, url: string, index: number) {
+      if (!active) return;
+      hasDisplayedPhoto = true;
+      setRotationIndex(index);
+      setPurpleLoadFailed(false);
+      setPurpleLeaving(false);
+      setPurpleSlide({ photo, url, cycle: ++purpleCycle.current });
+      timer = window.setTimeout(() => { void showNext((index + 1) % approvedPhotos.length); }, 8000);
+    }
+
+    async function showNext(startIndex: number) {
+      for (let offset = 0; offset < approvedPhotos.length; offset += 1) {
+        if (!active) return;
+        const nextIndex = (startIndex + offset) % approvedPhotos.length;
+        const photo = approvedPhotos[nextIndex];
+        try {
+          const url = await getPreloadedUrl(photo);
+          if (!active) return;
+          if (hasDisplayedPhoto) {
+            setPurpleLeaving(true);
+            timer = window.setTimeout(() => present(photo, url, nextIndex), 700);
+          } else {
+            present(photo, url, nextIndex);
+          }
+          return;
+        } catch (loadError) {
+          console.warn(`Se omitió la foto aprobada ${photo.id} porque no se pudo precargar.`, loadError);
+        }
+      }
+
+      if (!active) return;
+      setPurpleSlide(null);
+      setPurpleLoadFailed(true);
+      setPurpleLeaving(false);
+      timer = window.setTimeout(() => { void showNext(0); }, 15000);
+    }
+
+    setPurpleSlide(null);
+    setPurpleLoadFailed(false);
+    setPurpleLeaving(false);
+    void showNext(0);
+    return () => {
+      active = false;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [isPurpleTheme, photoSignature, publicId]);
   const visiblePhotos = Array.from(
     { length: Math.min(galleryCapacity, approvedPhotos.length) },
     (_, index) => approvedPhotos[(rotationIndex + index) % approvedPhotos.length],
   );
   const galleryClass = galleryCapacity === 3 ? "photo-gallery-mobile" : galleryCapacity === 4 ? "photo-gallery-tablet" : "photo-gallery-desktop";
+  async function toggleFullscreen() {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else if (typeof document.documentElement.requestFullscreen === "function") {
+        await document.documentElement.requestFullscreen();
+      } else {
+        setError("Este navegador no permite activar la pantalla completa.");
+      }
+    } catch {
+      setError("No se pudo activar la pantalla completa. Probá con otro navegador.");
+    }
+  }
+
+  if (isPurpleTheme) {
+    const commentLength = purpleSlide?.photo.content?.length ?? 0;
+    const commentSize = commentLength > 160 ? "2.2vmax" : commentLength > 70 ? "3vmax" : "4.5vmax";
+    return <main className="purple-screen live-theme-purple" onClick={() => void toggleFullscreen()}>
+      <div
+        className="purple-background"
+        aria-hidden="true"
+        style={purpleSlide ? { backgroundImage: `url("${purpleSlide.url}")` } : undefined}
+      />
+      <section className="purple-content" aria-live="polite">
+        {purpleSlide ? <div className={`purple-stage${purpleLeaving ? " sale" : ""}`} key={purpleSlide.cycle}>
+          <figure className="purple-print">
+            <img
+              src={purpleSlide.url}
+              alt={purpleSlide.photo.guest_name ? `Foto compartida por ${purpleSlide.photo.guest_name}` : "Foto compartida"}
+            />
+          </figure>
+          <div className="purple-copy">
+            <blockquote style={{ fontSize: `clamp(20px, ${commentSize}, 96px)` }}>{purpleSlide.photo.content ?? ""}</blockquote>
+            <p className="purple-name">{purpleSlide.photo.guest_name ?? ""}</p>
+          </div>
+        </div> : <p className="purple-empty" role="status">
+          {approvedPhotos.length === 0 ? "Sube tu foto y aparecerá aquí" : purpleLoadFailed ? "No se pudo cargar ninguna foto. Reintentando…" : "Cargando foto…"}
+        </p>}
+      </section>
+      {error && <p className="purple-error" role="alert">{error}</p>}
+      {event && <aside className="purple-qr">
+        <InviteQr publicId={event.public_id} size={180} />
+        <strong>Sube tu foto</strong>
+      </aside>}
+      {purpleSlide && <div className="purple-progress" key={purpleSlide.cycle} />}
+    </main>;
+  }
+
   return <main className={`photo-screen live-theme-${event?.live_theme ?? "neon"}`}>
     <header className="photo-header">
       <div className="photo-brand">fefo_dj<span>_</span></div>

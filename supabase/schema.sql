@@ -8,7 +8,7 @@ create table if not exists public.events (
   description text check (description is null or char_length(description) <= 1000),
   event_date timestamptz,
   is_open boolean not null default true,
-  live_theme text not null default 'neon' check (live_theme in ('neon', 'elegant', 'fiesta')),
+  live_theme text not null default 'neon' check (live_theme in ('neon', 'elegant', 'fiesta', 'purple')),
   slideshow_interval integer not null default 8 check (slideshow_interval in (5, 8, 12, 15)),
   created_at timestamptz not null default now()
 );
