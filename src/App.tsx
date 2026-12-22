@@ -585,7 +585,7 @@ function LivePage() {
   return <main className={`photo-screen live-theme-${event?.live_theme ?? "neon"}`}>
     <header className="photo-header">
       <div className="photo-brand">fefo_dj<span>_</span></div>
-      <div className="photo-event-name">Galería del evento <strong>{event?.title ?? ""}</strong></div>
+      <div className="photo-event-name"><span>GALERÍA DEL EVENTO</span><strong>{event?.title ?? ""}</strong></div>
     </header>
     <section className="photo-main">
       <div className="photo-content">
