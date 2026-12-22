@@ -7,10 +7,57 @@ import { isSupabaseConfigured, requireSupabase, supabase } from "./lib/supabase"
 import type { EventRecord, GuestEvent, MessageRecord } from "./lib/types";
 
 const client = () => requireSupabase();
+const maxPhotoSize = 5 * 1024 * 1024;
 const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : "Ocurrió un error inesperado.";
 const dateLabel = (value: string | null) =>
   value ? new Date(value).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" }) : "Fecha por definir";
+
+async function compressPhoto(file: File): Promise<File> {
+  const sourceUrl = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = sourceUrl;
+    try {
+      await image.decode();
+    } catch {
+      throw new Error("No se pudo preparar la foto. Elegí una imagen JPG, PNG o WebP.");
+    }
+
+    const scale = Math.min(1, 1920 / Math.max(image.naturalWidth, image.naturalHeight));
+    let width = Math.max(1, Math.round(image.naturalWidth * scale));
+    let height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("No se pudo preparar la foto en este navegador.");
+
+    for (let attempt = 0; attempt < 6; attempt++) {
+      canvas.width = width;
+      canvas.height = height;
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, width, height);
+      context.drawImage(image, 0, 0, width, height);
+      const quality = Math.max(0.55, 0.84 - attempt * 0.06);
+      const blob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob(
+          (result) => result ? resolve(result) : reject(new Error("No se pudo comprimir la foto.")),
+          "image/jpeg",
+          quality,
+        );
+      });
+      if (blob.size <= maxPhotoSize) {
+        const name = file.name.replace(/\.[^.]+$/, "") || "recuerdo";
+        return new File([blob], `${name}.jpg`, { type: "image/jpeg", lastModified: Date.now() });
+      }
+      width = Math.max(1, Math.floor(width * 0.8));
+      height = Math.max(1, Math.floor(height * 0.8));
+    }
+
+    throw new Error("No se pudo reducir la foto a menos de 5 MB. Elegí otra imagen.");
+  } finally {
+    URL.revokeObjectURL(sourceUrl);
+  }
+}
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -287,6 +334,7 @@ function GuestPage() {
   const [content, setContent] = useState("");
   const [photo, setPhoto] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
+  const [busyLabel, setBusyLabel] = useState("");
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -303,16 +351,19 @@ function GuestPage() {
     eventSubmit.preventDefault();
     if (!event || (!content.trim() && !photo)) { setError("Escribí un mensaje o elegí una foto."); return; }
     setBusy(true); setError("");
+    setBusyLabel(photo ? "Preparando la foto…" : "Enviando tu mensaje…");
     let uploadedPath: string | null = null;
     try {
       if (photo) {
-        if (photo.size > 5 * 1024 * 1024) throw new Error("La foto debe pesar menos de 5 MB.");
         if (!["image/jpeg", "image/png", "image/webp"].includes(photo.type)) throw new Error("Usá una imagen JPG, PNG o WebP.");
-        const safeName = photo.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]/g, "-").slice(-80);
+        const uploadPhoto = photo.size > maxPhotoSize ? await compressPhoto(photo) : photo;
+        setBusyLabel("Subiendo la foto…");
+        const safeName = uploadPhoto.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]/g, "-").slice(-80);
         uploadedPath = `${event.public_id}/${crypto.randomUUID()}-${safeName}`;
-        const { error: uploadError } = await client().storage.from("event-photos").upload(uploadedPath, photo, { contentType: photo.type, upsert: false });
+        const { error: uploadError } = await client().storage.from("event-photos").upload(uploadedPath, uploadPhoto, { contentType: uploadPhoto.type, upsert: false });
         if (uploadError) throw uploadError;
       }
+      setBusyLabel("Publicando tu recuerdo…");
       const { error: insertError } = await client().from("messages").insert({
         event_id: event.id,
         guest_name: guestName.trim() || null,
@@ -330,6 +381,7 @@ function GuestPage() {
       setError(messageOf(submitError));
     } finally {
       setBusy(false);
+      setBusyLabel("");
     }
   }
   if (loading) return <PublicShell><p>Cargando invitación…</p></PublicShell>;
@@ -340,9 +392,9 @@ function GuestPage() {
       <form className="guest-form panel stack" onSubmit={submit}>
         <label>Tu nombre <span className="muted">(opcional)</span><input maxLength={80} value={guestName} onChange={(e) => setGuestName(e.target.value)} placeholder="¿Cómo te llamás?" /></label>
         <label>Dejá un mensaje<textarea maxLength={1000} rows={5} value={content} onChange={(e) => setContent(e.target.value)} placeholder="Escribí un deseo, una anécdota o unas palabras…" /></label>
-        <label className="upload-field">Sumá una foto <span className="muted">(JPG, PNG o WebP; hasta 5 MB)</span><input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />{photo && <span className="file-name">{photo.name}</span>}</label>
+        <label className="upload-field">Sumá una foto <span className="muted">(JPG, PNG o WebP; las fotos grandes se comprimen automáticamente)</span><input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />{photo && <span className="file-name">{photo.name}</span>}</label>
         {error && <p className="notice error" role="alert">{error}</p>}
-        <button className="button primary wide" disabled={busy}>{busy ? "Enviando…" : "Enviar mi recuerdo ↗"}</button>
+        <button className="button primary wide" disabled={busy}>{busy ? busyLabel : "Enviar mi recuerdo ↗"}</button>
         <p className="privacy-note">Tu recuerdo aparecerá automáticamente en pantalla. No compartas información sensible.</p>
       </form>
     )}
