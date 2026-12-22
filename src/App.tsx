@@ -4,7 +4,7 @@ import { Link, Navigate, Outlet, Route, Routes, useNavigate, useParams } from "r
 import { QRCodeCanvas } from "qrcode.react";
 import type { Session } from "@supabase/supabase-js";
 import { isSupabaseConfigured, requireSupabase, supabase } from "./lib/supabase";
-import type { EventRecord, GuestEvent, MessageRecord } from "./lib/types";
+import type { EventRecord, GuestEvent, LiveTheme, MessageRecord, SlideshowInterval } from "./lib/types";
 
 const client = () => requireSupabase();
 const maxPhotoSize = 5 * 1024 * 1024;
@@ -14,7 +14,17 @@ const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : "Ocurrió un error inesperado.";
 const dateLabel = (value: string | null) =>
   value ? new Date(value).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" }) : "Fecha por definir";
-const collageCapacityFor = (width: number) => width <= 640 ? 4 : width <= 850 ? 6 : 8;
+const liveThemeOptions: { value: LiveTheme; label: string; description: string }[] = [
+  { value: "neon", label: "DJ neón", description: "Oscuro, moderno y colorido" },
+  { value: "elegant", label: "Noche elegante", description: "Oscuro con detalles dorados" },
+  { value: "fiesta", label: "Fiesta luminosa", description: "Claro, cálido y alegre" },
+];
+const slideshowIntervalOptions: { value: SlideshowInterval; label: string }[] = [
+  { value: 5, label: "5 segundos" },
+  { value: 8, label: "8 segundos" },
+  { value: 12, label: "12 segundos" },
+  { value: 15, label: "15 segundos" },
+];
 
 async function compressPhoto(file: File): Promise<File> {
   const sourceUrl = URL.createObjectURL(file);
@@ -236,7 +246,7 @@ function Dashboard() {
         <ol>
           <li><span>1</span><div><strong>Creá un evento</strong><p>Poné el nombre y la fecha.</p></div></li>
           <li><span>2</span><div><strong>Compartí el QR</strong><p>Descargalo o mostralo en pantalla.</p></div></li>
-          <li><span>3</span><div><strong>Mostrá los recuerdos</strong><p>Abrí la pantalla en vivo durante el evento.</p></div></li>
+          <li><span>3</span><div><strong>Personalizá la pantalla</strong><p>Elegí un estilo y abrí la presentación en vivo.</p></div></li>
         </ol>
       </section>
       {error && <p className="notice error" role="alert">{error}</p>}
@@ -271,6 +281,11 @@ function EventManager() {
   const [messages, setMessages] = useState<MessageRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [draftLiveTheme, setDraftLiveTheme] = useState<LiveTheme | null>(null);
+  const [draftSlideshowInterval, setDraftSlideshowInterval] = useState<SlideshowInterval | null>(null);
+  const [savingDisplaySettings, setSavingDisplaySettings] = useState(false);
+  const [displaySettingsSaved, setDisplaySettingsSaved] = useState(false);
+  const [displaySettingsError, setDisplaySettingsError] = useState("");
 
   async function load() {
     const [{ data: eventData, error: eventError }, { data: messageData, error: messageError }] = await Promise.all([
@@ -305,6 +320,27 @@ function EventManager() {
     }
     await load();
   }
+  async function saveDisplaySettings() {
+    if (!event) return;
+    setSavingDisplaySettings(true);
+    setDisplaySettingsError("");
+    setDisplaySettingsSaved(false);
+    try {
+      const { data, error: updateError } = await client().from("events").update({
+        live_theme: draftLiveTheme ?? event.live_theme,
+        slideshow_interval: draftSlideshowInterval ?? event.slideshow_interval,
+      }).eq("id", id).select().single();
+      if (updateError) { setDisplaySettingsError(updateError.message); return; }
+      setEvent(data as EventRecord);
+      setDraftLiveTheme(null);
+      setDraftSlideshowInterval(null);
+      setDisplaySettingsSaved(true);
+    } catch (saveError) {
+      setDisplaySettingsError(messageOf(saveError));
+    } finally {
+      setSavingDisplaySettings(false);
+    }
+  }
   async function toggleOpen() {
     if (!event) return;
     const { data, error: updateError } = await client().from("events").update({ is_open: !event.is_open }).eq("id", id).select().single();
@@ -315,11 +351,45 @@ function EventManager() {
   if (loading) return <AppFrame onSignOut={signOut}><p className="muted">Cargando evento…</p></AppFrame>;
   if (!event) return <AppFrame onSignOut={signOut}><p className="notice error">{error || "No se encontró el evento."}</p><Link to="/dashboard" className="text-button">Volver a eventos</Link></AppFrame>;
   const joinUrl = `${window.location.origin}/join/${event.public_id}`;
+  const selectedTheme = draftLiveTheme ?? event.live_theme;
+  const selectedSlideshowInterval = draftSlideshowInterval ?? event.slideshow_interval;
+  const displaySettingsChanged = selectedTheme !== event.live_theme || selectedSlideshowInterval !== event.slideshow_interval;
   return (
     <AppFrame onSignOut={signOut}>
       <Link to="/dashboard" className="back-link">← Todos los eventos</Link>
       <header className="page-heading manager-heading"><div><p className="eyebrow">ADMINISTRÁ TU EVENTO</p><h1>{event.title}</h1><p className="muted">{dateLabel(event.event_date)}</p></div><button className={`button ${event.is_open ? "quiet" : "primary"}`} onClick={() => void toggleOpen()}>{event.is_open ? "Pausar nuevos recuerdos" : "Reanudar recepción"}</button></header>
       {error && <p className="notice error" role="alert">{error}</p>}
+      <section className="display-settings panel">
+        <div className="display-settings-heading">
+          <p className="eyebrow">PERSONALIZÁ TU EVENTO</p>
+          <h2>Estilo de la pantalla en vivo</h2>
+          <p className="muted">Elegí un diseño y la velocidad con que pasan los recuerdos.</p>
+        </div>
+        <fieldset className="theme-fieldset">
+          <legend>Elegí un estilo</legend>
+          <div className="theme-options">
+            {liveThemeOptions.map((option) => <label className={`theme-option${selectedTheme === option.value ? " selected" : ""}`} key={option.value}>
+              <input type="radio" name={`live-theme-${event.id}`} value={option.value} checked={selectedTheme === option.value} disabled={savingDisplaySettings} onChange={() => { setDraftLiveTheme(option.value === event.live_theme ? null : option.value); setDisplaySettingsSaved(false); }} />
+              <span className={`theme-swatch theme-swatch--${option.value}`} aria-hidden="true" />
+              <span className="theme-option-copy"><strong>{option.label}</strong><span>{option.description}</span></span>
+            </label>)}
+          </div>
+        </fieldset>
+        <div className="display-settings-controls">
+          <label className="interval-setting">Cambiar de recuerdo cada
+            <select value={selectedSlideshowInterval} disabled={savingDisplaySettings} onChange={(changeEvent) => {
+              const selected = slideshowIntervalOptions.find((option) => option.value === Number(changeEvent.currentTarget.value));
+              if (selected) { setDraftSlideshowInterval(selected.value === event.slideshow_interval ? null : selected.value); setDisplaySettingsSaved(false); }
+            }}>
+              {slideshowIntervalOptions.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}
+            </select>
+          </label>
+          <button className="button primary" disabled={!displaySettingsChanged || savingDisplaySettings} onClick={() => void saveDisplaySettings()}>{savingDisplaySettings ? "Guardando…" : "Guardar cambios de pantalla"}</button>
+        </div>
+        <p className="display-settings-help">Las fotos nuevas aparecen primero y la pantalla se actualiza sola cada 5 segundos.</p>
+        {displaySettingsError && <p className="notice error" role="alert">{displaySettingsError}</p>}
+        {displaySettingsSaved && <p className="notice" role="status">Estilo guardado. La pantalla en vivo se actualizará en unos segundos.</p>}
+      </section>
       <section className="manage-grid">
         <div className="panel qr-panel">
           <p className="eyebrow">PASO 1 · INVITÁ</p><h2>Compartí el QR</h2>
@@ -473,8 +543,7 @@ function LivePage() {
   const [messages, setMessages] = useState<MessageRecord[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [collageCapacity, setCollageCapacity] = useState(() => collageCapacityFor(window.innerWidth));
-  const [pageIndex, setPageIndex] = useState(0);
+  const [slideIndex, setSlideIndex] = useState(0);
   async function load() {
     const { data: eventData, error: eventError } = await client().rpc("get_public_event", { p_public_id: publicId }).maybeSingle();
     if (eventError) { setError(eventError.message); setLoading(false); return; }
@@ -490,43 +559,36 @@ function LivePage() {
     const timer = window.setInterval(() => { void load(); }, 5000);
     return () => window.clearInterval(timer);
   }, [publicId]);
-  useEffect(() => {
-    const updateCapacity = () => setCollageCapacity(collageCapacityFor(window.innerWidth));
-    window.addEventListener("resize", updateCapacity);
-    return () => window.removeEventListener("resize", updateCapacity);
-  }, []);
-  const pageCount = Math.max(1, Math.ceil(messages.length / collageCapacity));
   const messageSignature = messages.map((message) => message.id).join("|");
-  useEffect(() => { setPageIndex(0); }, [messageSignature, collageCapacity]);
+  useEffect(() => { setSlideIndex(0); }, [messageSignature]);
+  const slideshowInterval = event?.slideshow_interval ?? 8;
   useEffect(() => {
-    if (pageCount <= 1) return;
-    const timer = window.setInterval(() => setPageIndex((current) => (current + 1) % pageCount), 10000);
+    if (messages.length <= 1) return;
+    const timer = window.setInterval(() => setSlideIndex((current) => (current + 1) % messages.length), slideshowInterval * 1000);
     return () => window.clearInterval(timer);
-  }, [pageCount]);
-  const visibleMessages = messages.slice(pageIndex * collageCapacity, (pageIndex + 1) * collageCapacity);
-  const columnCount = Math.min(visibleMessages.length || 1, collageCapacity === 4 ? 2 : collageCapacity === 6 ? 3 : 4);
-  const rowCount = Math.max(1, Math.ceil(visibleMessages.length / columnCount));
-  const firstVisibleMessage = pageIndex * collageCapacity + 1;
-  const lastVisibleMessage = Math.min((pageIndex + 1) * collageCapacity, messages.length);
-  return <main className="live-screen">
+  }, [messages.length, slideshowInterval]);
+  const currentMessage = messages[slideIndex] ?? messages[0];
+  return <main className={`live-screen live-theme-${event?.live_theme ?? "neon"}`}>
     <header className="live-header"><Link to="/" className="brand">fefo_dj<span>_</span></Link><span className="live-indicator"><i /> EN VIVO</span></header>
     <section className="live-hero">
-      <div className="live-title"><p className="eyebrow">RECUERDOS COMPARTIDOS</p><h1>{event?.title || (loading ? "Cargando evento…" : "No encontramos este evento")}</h1><p className="muted">Las fotos y mensajes aparecen solos. No hace falta actualizar ni desplazarse.</p></div>
+      <div className="live-title"><p className="eyebrow">RECUERDOS COMPARTIDOS</p><h1>{event?.title || (loading ? "Cargando evento…" : "No encontramos este evento")}</h1><p className="muted">Las fotos y mensajes pasan automáticamente. Lo nuevo aparece primero.</p></div>
       {event?.is_open && <aside className="live-invite"><div className="live-invite-copy"><p className="eyebrow">PASO 1 · PARTICIPÁ</p><h2>Compartí tu recuerdo</h2><p className="muted">Escaneá el QR para enviar una foto o un mensaje.</p></div><InviteQr publicId={event.public_id} size={156} /></aside>}
     </section>
     {error && <p className="notice error" role="alert">{error}</p>}
     {event && !event.is_open && <p className="notice">Los envíos están pausados. Avisale al organizador si querés compartir un recuerdo.</p>}
-    {messages.length > 0 ? <>
-      <section className="live-grid" aria-label="Collage de recuerdos" style={{ gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rowCount}, minmax(0, 1fr))` }}>
-        {visibleMessages.map((message) => <article className={`live-card${message.photo_path ? "" : " live-card--text"}`} key={message.id}>
-          {message.photo_path && <PhotoDisplay path={message.photo_path} publicId={publicId} alt={`Recuerdo de ${message.guest_name || "un invitado"}`} className="live-photo" />}
-          <div className="live-card-caption">
-            {message.content && <p>{message.content}</p>}
-            <footer><span>♥</span> {message.guest_name || "Un invitado"}</footer>
+    {currentMessage ? <>
+      <section className="live-slideshow" aria-label="Presentación automática de recuerdos">
+        <article className={`live-slide${currentMessage.photo_path ? "" : " live-slide--text"}`} key={currentMessage.id}>
+          {currentMessage.photo_path && <PhotoDisplay path={currentMessage.photo_path} publicId={publicId} alt={`Recuerdo de ${currentMessage.guest_name || "un invitado"}`} className="live-slide-photo" />}
+          <div className="live-slide-shade" aria-hidden="true" />
+          <div className="live-slide-caption">
+            <p className="live-slide-kicker">{currentMessage.photo_path ? "UN RECUERDO COMPARTIDO" : "UN MENSAJE PARA RECORDAR"}</p>
+            {currentMessage.content && <p className="live-slide-message">{currentMessage.content}</p>}
+            <footer><span>♥</span> {currentMessage.guest_name || "Un invitado"}</footer>
           </div>
-        </article>)}
+        </article>
       </section>
-      <p className="live-collage-status" aria-live="off">Mostrando recuerdos {firstVisibleMessage} a {lastVisibleMessage} de {messages.length}{pageCount > 1 ? " · cambian automáticamente" : ""}</p>
+      <p className="live-slideshow-status" aria-live="off">{messages.length > 1 ? `Recuerdo ${slideIndex + 1} de ${messages.length} · cambia cada ${slideshowInterval} segundos` : "El recuerdo más reciente · los nuevos aparecerán acá"}</p>
     </> : event && !loading && <div className="live-empty"><span>✳</span><h2>Los recuerdos están por llegar</h2><p>Cuando alguien envíe una foto o mensaje, aparecerá acá automáticamente.</p></div>}
     <footer className="live-footer">Una celebración compartida con <strong>fefo_dj_</strong></footer>
   </main>;

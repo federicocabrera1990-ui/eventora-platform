@@ -1,5 +1,8 @@
 import { supabase as clientRef } from "./supabase";
 
+export type LiveTheme = "neon" | "elegant" | "fiesta";
+export type SlideshowInterval = 5 | 8 | 12 | 15;
+
 export type EventRecord = {
   id: string;
   public_id: string;
@@ -8,12 +11,14 @@ export type EventRecord = {
   description: string | null;
   event_date: string | null;
   is_open: boolean;
+  live_theme: LiveTheme;
+  slideshow_interval: SlideshowInterval;
   created_at: string;
 };
 
 export type GuestEvent = Pick<
   EventRecord,
-  "id" | "public_id" | "title" | "description" | "event_date" | "is_open"
+  "id" | "public_id" | "title" | "description" | "event_date" | "is_open" | "live_theme" | "slideshow_interval"
 >;
 
 export type MessageRecord = {

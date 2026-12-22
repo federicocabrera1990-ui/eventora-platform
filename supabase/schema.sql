@@ -8,6 +8,8 @@ create table if not exists public.events (
   description text check (description is null or char_length(description) <= 1000),
   event_date timestamptz,
   is_open boolean not null default true,
+  live_theme text not null default 'neon' check (live_theme in ('neon', 'elegant', 'fiesta')),
+  slideshow_interval integer not null default 8 check (slideshow_interval in (5, 8, 12, 15)),
   created_at timestamptz not null default now()
 );
 
@@ -37,14 +39,24 @@ returns table (
   title text,
   description text,
   event_date timestamptz,
-  is_open boolean
+  is_open boolean,
+  live_theme text,
+  slideshow_interval integer
 )
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select e.id, e.public_id, e.title, e.description, e.event_date, e.is_open
+  select
+    e.id,
+    e.public_id,
+    e.title,
+    e.description,
+    e.event_date,
+    e.is_open,
+    e.live_theme,
+    e.slideshow_interval
   from public.events e
   where e.public_id = p_public_id;
 $$;

@@ -40,9 +40,9 @@ El registro usa confirmación de correo si está habilitada en Supabase. Si el u
 
 - `/`: registro e inicio de sesión.
 - `/dashboard`: crear, editar y eliminar eventos propios.
-- `/events/:id`: QR, apertura/cierre de recepción y eliminación de mensajes.
+- `/events/:id`: QR, apertura/cierre de recepción, ajustes de estilo de la pantalla en vivo y eliminación de mensajes.
 - `/join/:publicId`: formulario público para enviar texto, nombre opcional y fotos JPG/PNG/WebP; las imágenes mayores a 1 MB se optimizan en el navegador antes de subirlas y se limitan a 5 MB.
-- `/live/:publicId`: pantalla pública sin desplazamiento que actualiza los recuerdos cada cinco segundos y alterna automáticamente entre collages legibles cada diez segundos cuando hay muchos; muestra hasta cuatro recuerdos en móviles, seis en pantallas medianas y ocho en pantallas grandes.
+- `/live/:publicId`: presentación pública a pantalla completa. Muestra un recuerdo por vez, pasa automáticamente al siguiente con el intervalo elegido por el anfitrión (5, 8, 12 o 15 segundos) y pone primero los recuerdos nuevos; revisa si llegaron novedades cada cinco segundos.
 
 Las rutas de administración requieren una sesión. Los invitados no necesitan cuenta. Los mensajes nuevos se publican automáticamente en la pantalla en vivo; el anfitrión puede eliminarlos desde el panel del evento. Esto permite que cualquier invitado con el enlace publique contenido visible para todos.
 
@@ -60,7 +60,7 @@ El repositorio está preparado para GitHub: `.gitignore` excluye `.env`, `node_m
 
 Para conectar la **Supabase GitHub Integration**, elegí `federicocabrera1990-ui/eventora-platform` y usá `.` como *Working directory* (la carpeta `supabase/` está en la raíz). [`supabase/config.toml`](./supabase/config.toml) habilita migraciones y declara la Edge Function de fotos. No se necesita un workflow de GitHub Actions adicional.
 
-Las migraciones crean el esquema y configuran la publicación automática. Revisá las opciones de despliegue de la integración antes de habilitar **Deploy to production**: activarla aplica automáticamente las migraciones nuevas de `main` al proyecto. La migración `20261221233200_auto_publish_messages.sql` también publica los mensajes que estuvieran pendientes. Para ver fotos, además configurá `EVENTORA_SERVICE_ROLE_KEY` como secreto de la Edge Function en Supabase; nunca la guardes en GitHub ni en este repositorio.
+Las migraciones crean el esquema, configuran la publicación automática y habilitan los estilos y la velocidad de la presentación por evento. Revisá las opciones de despliegue de la integración antes de habilitar **Deploy to production**: activarla aplica automáticamente las migraciones nuevas de `main` al proyecto. La migración `20261221233200_auto_publish_messages.sql` también publica los mensajes que estuvieran pendientes. Para ver fotos, además configurá `EVENTORA_SERVICE_ROLE_KEY` como secreto de la Edge Function en Supabase; nunca la guardes en GitHub ni en este repositorio.
 
 Para habilitar la lectura y subida segura de fotos, instalá Supabase CLI y desplegá ambas funciones desde la raíz del proyecto:
 
