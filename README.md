@@ -42,7 +42,7 @@ El registro usa confirmación de correo si está habilitada en Supabase. Si el u
 - `/dashboard`: crear, editar y eliminar eventos propios.
 - `/events/:id`: QR, apertura/cierre de recepción, ajustes de estilo de la pantalla en vivo y eliminación de mensajes.
 - `/join/:publicId`: formulario público para enviar texto, nombre opcional y fotos JPG/PNG/WebP; las imágenes mayores a 1 MB se optimizan en el navegador antes de subirlas y se limitan a 5 MB.
-- `/live/:publicId`: galería pública a pantalla completa con el QR real del evento. Los estilos de mosaico muestran fotos aprobadas con su nombre y mensaje, rotan según el intervalo elegido (5, 8, 12 o 15 segundos) y buscan novedades cada cinco segundos. El estilo **Muro morado** presenta una foto por vez, cambia cada ocho segundos, consulta novedades cada 15 segundos y muestra el nombre y comentario originales.
+- `/live/:publicId`: galería pública a pantalla completa con el QR real del evento. Los estilos de mosaico muestran fotos aprobadas con su nombre y mensaje, rotan según el intervalo elegido (5, 8, 12 o 15 segundos) y buscan novedades cada cinco segundos. El estilo **Muro morado** presenta una foto por vez, muestra el nombre del evento y los datos originales de cada publicación, cambia cada ocho segundos y consulta novedades cada 15 segundos.
 
 Las rutas de administración requieren una sesión. Los invitados no necesitan cuenta. Los mensajes nuevos se publican automáticamente en la pantalla en vivo; el anfitrión puede eliminarlos desde el panel del evento. Esto permite que cualquier invitado con el enlace publique contenido visible para todos.
 

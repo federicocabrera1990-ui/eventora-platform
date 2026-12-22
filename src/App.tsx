@@ -701,6 +701,7 @@ function LivePage() {
         aria-hidden="true"
         style={purpleSlide ? { backgroundImage: `url("${purpleSlide.url}")` } : undefined}
       />
+      <h1 className="purple-event-title">{event?.title ?? ""}</h1>
       <section className="purple-content" aria-live="polite">
         {purpleSlide ? <div className={`purple-stage${purpleLeaving ? " sale" : ""}`} key={purpleSlide.cycle}>
           <figure className="purple-print">

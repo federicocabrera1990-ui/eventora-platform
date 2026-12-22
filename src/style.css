@@ -255,6 +255,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 
 .purple-screen { background: #24143a; color: #fdf8ff; cursor: pointer; height: 100vh; height: 100dvh; inset: 0; overflow: hidden; position: fixed; width: 100vw; }
 .purple-background { background-color: #24143a; background-position: center; background-size: cover; filter: blur(50px) brightness(.35); inset: -60px; position: absolute; transition: background-image .8s ease; z-index: 0; }
+.purple-event-title { color: #fdf8ff; font: 700 clamp(24px, 3.3vmin, 54px)/1.1 "Bricolage Grotesque", sans-serif; left: 5vmin; margin: 0; overflow-wrap: anywhere; position: absolute; right: calc(18vmin + 8vmin + 5vmin); text-align: center; text-shadow: 0 2px 12px #0009; top: 3vmin; z-index: 2; }
 .purple-content { align-items: center; display: flex; height: 100%; justify-content: center; padding: 5vmin calc(18vmin + 8vmin) 5vmin 5vmin; position: relative; width: 100%; z-index: 1; }
 .purple-stage { align-items: center; animation: purple-enter .7s ease; display: flex; gap: 5vw; justify-content: center; max-height: 100%; transition: opacity .7s, transform .7s; width: 100%; }
 .purple-stage.sale { opacity: 0; transform: translateY(2vh); }
@@ -280,6 +281,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   .purple-copy { max-width: 88vw; text-align: center; }
   .purple-name { margin-top: 1.5vh; }
   .purple-empty { max-width: 88vw; }
+  .purple-event-title { left: 5vmin; right: 5vmin; top: 3vmin; }
   .purple-qr { right: 50%; transform: translateX(50%); }
 }
 @media (prefers-reduced-motion: reduce) {
