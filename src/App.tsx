@@ -14,6 +14,7 @@ const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : "Ocurrió un error inesperado.";
 const dateLabel = (value: string | null) =>
   value ? new Date(value).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" }) : "Fecha por definir";
+const collageCapacityFor = (width: number) => width <= 640 ? 4 : width <= 850 ? 6 : 8;
 
 async function compressPhoto(file: File): Promise<File> {
   const sourceUrl = URL.createObjectURL(file);
@@ -230,6 +231,14 @@ function Dashboard() {
         <div><p className="eyebrow">TU ESPACIO</p><h1>Tus eventos</h1><p className="muted">Creá un evento y empezá a coleccionar recuerdos.</p></div>
         <button className="button primary" onClick={startCreate}>＋ Crear evento</button>
       </header>
+      <section className="steps-guide panel" aria-label="Cómo usar fefo_dj_">
+        <p className="eyebrow">TRES PASOS PARA EMPEZAR</p>
+        <ol>
+          <li><span>1</span><div><strong>Creá un evento</strong><p>Poné el nombre y la fecha.</p></div></li>
+          <li><span>2</span><div><strong>Compartí el QR</strong><p>Descargalo o mostralo en pantalla.</p></div></li>
+          <li><span>3</span><div><strong>Mostrá los recuerdos</strong><p>Abrí la pantalla en vivo durante el evento.</p></div></li>
+        </ol>
+      </section>
       {error && <p className="notice error" role="alert">{error}</p>}
       {showForm && (
         <form className="event-form panel stack" onSubmit={saveEvent}>
@@ -309,18 +318,19 @@ function EventManager() {
   return (
     <AppFrame onSignOut={signOut}>
       <Link to="/dashboard" className="back-link">← Todos los eventos</Link>
-      <header className="page-heading manager-heading"><div><p className="eyebrow">PANEL DEL EVENTO</p><h1>{event.title}</h1><p className="muted">{dateLabel(event.event_date)}</p></div><button className={`button ${event.is_open ? "quiet" : "primary"}`} onClick={() => void toggleOpen()}>{event.is_open ? "Cerrar recepción" : "Abrir recepción"}</button></header>
+      <header className="page-heading manager-heading"><div><p className="eyebrow">ADMINISTRÁ TU EVENTO</p><h1>{event.title}</h1><p className="muted">{dateLabel(event.event_date)}</p></div><button className={`button ${event.is_open ? "quiet" : "primary"}`} onClick={() => void toggleOpen()}>{event.is_open ? "Pausar nuevos recuerdos" : "Reanudar recepción"}</button></header>
       {error && <p className="notice error" role="alert">{error}</p>}
       <section className="manage-grid">
         <div className="panel qr-panel">
-          <p className="eyebrow">INVITÁ A TUS PERSONAS</p><h2>Compartí el QR</h2>
-          <p className="muted">Tus invitados pueden abrir este enlace desde su celular para dejar un mensaje o una foto.</p>
+          <p className="eyebrow">PASO 1 · INVITÁ</p><h2>Compartí el QR</h2>
+          <p className="muted">Descargalo para imprimirlo o abrí la pantalla en vivo para que tus invitados lo escaneen.</p>
           <InviteQr publicId={event.public_id} size={190} downloadable />
-          <a className="button primary wide" href={joinUrl} target="_blank" rel="noreferrer">Abrir página de invitados ↗</a>
-          <p className="copy-link">{joinUrl}</p>
-          <Link className="button quiet wide" to={`/live/${event.public_id}`} target="_blank">Abrir pantalla en vivo ↗</Link>
+          <a className="button primary wide" href={joinUrl} target="_blank" rel="noreferrer">Probar el enlace de invitados ↗</a>
+          <p className="copy-link">Enlace para invitados: {joinUrl}</p>
+          <Link className="button quiet wide" to={`/live/${event.public_id}`} target="_blank">PASO 2 · Abrir pantalla en vivo ↗</Link>
+          <p className="qr-help">Dejala abierta durante el evento. Los recuerdos aparecen automáticamente.</p>
         </div>
-        <div className="panel moderation-panel"><div className="section-title"><div><p className="eyebrow">PUBLICACIÓN AUTOMÁTICA</p><h2>Mensajes recibidos</h2></div><span className="count-badge">{messages.length} recuerdos</span></div>
+        <div className="panel moderation-panel"><div className="section-title"><div><p className="eyebrow">RECUERDOS DEL EVENTO</p><h2>Mensajes y fotos</h2><p className="muted">Se muestran automáticamente. Si hace falta, podés eliminarlos desde acá.</p></div><span className="count-badge">{messages.length} recuerdos</span></div>
           {messages.length === 0 ? <p className="empty-small muted">Todavía no hay recuerdos. Compartí el QR para empezar.</p> : <div className="message-list">{messages.map((message) => <MessageCard key={message.id} message={message} publicId={event.public_id} onDelete={() => void removeMessage(message)} />)}</div>}
         </div>
       </section>
@@ -457,6 +467,8 @@ function LivePage() {
   const [messages, setMessages] = useState<MessageRecord[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [collageCapacity, setCollageCapacity] = useState(() => collageCapacityFor(window.innerWidth));
+  const [pageIndex, setPageIndex] = useState(0);
   async function load() {
     const { data: eventData, error: eventError } = await client().rpc("get_public_event", { p_public_id: publicId }).maybeSingle();
     if (eventError) { setError(eventError.message); setLoading(false); return; }
@@ -472,22 +484,44 @@ function LivePage() {
     const timer = window.setInterval(() => { void load(); }, 5000);
     return () => window.clearInterval(timer);
   }, [publicId]);
+  useEffect(() => {
+    const updateCapacity = () => setCollageCapacity(collageCapacityFor(window.innerWidth));
+    window.addEventListener("resize", updateCapacity);
+    return () => window.removeEventListener("resize", updateCapacity);
+  }, []);
+  const pageCount = Math.max(1, Math.ceil(messages.length / collageCapacity));
+  const messageSignature = messages.map((message) => message.id).join("|");
+  useEffect(() => { setPageIndex(0); }, [messageSignature, collageCapacity]);
+  useEffect(() => {
+    if (pageCount <= 1) return;
+    const timer = window.setInterval(() => setPageIndex((current) => (current + 1) % pageCount), 10000);
+    return () => window.clearInterval(timer);
+  }, [pageCount]);
+  const visibleMessages = messages.slice(pageIndex * collageCapacity, (pageIndex + 1) * collageCapacity);
+  const columnCount = Math.min(visibleMessages.length || 1, collageCapacity === 4 ? 2 : collageCapacity === 6 ? 3 : 4);
+  const rowCount = Math.max(1, Math.ceil(visibleMessages.length / columnCount));
+  const firstVisibleMessage = pageIndex * collageCapacity + 1;
+  const lastVisibleMessage = Math.min((pageIndex + 1) * collageCapacity, messages.length);
   return <main className="live-screen">
     <header className="live-header"><Link to="/" className="brand">fefo_dj<span>_</span></Link><span className="live-indicator"><i /> EN VIVO</span></header>
     <section className="live-hero">
-      <div className="live-title"><p className="eyebrow">RECUERDOS COMPARTIDOS</p><h1>{event?.title || (loading ? "Cargando evento…" : "No encontramos este evento")}</h1><p className="muted">Un momento especial, visto a través de quienes lo comparten.</p></div>
-      {event && <aside className="live-invite"><div className="live-invite-copy"><p className="eyebrow">SUMATE A LA FIESTA</p><h2>Compartí tu recuerdo</h2><p className="muted">Escaneá el QR para enviar tu mensaje o foto.</p></div><InviteQr publicId={event.public_id} size={156} /></aside>}
+      <div className="live-title"><p className="eyebrow">RECUERDOS COMPARTIDOS</p><h1>{event?.title || (loading ? "Cargando evento…" : "No encontramos este evento")}</h1><p className="muted">Las fotos y mensajes aparecen solos. No hace falta actualizar ni desplazarse.</p></div>
+      {event?.is_open && <aside className="live-invite"><div className="live-invite-copy"><p className="eyebrow">PASO 1 · PARTICIPÁ</p><h2>Compartí tu recuerdo</h2><p className="muted">Escaneá el QR para enviar una foto o un mensaje.</p></div><InviteQr publicId={event.public_id} size={156} /></aside>}
     </section>
-    {error && <p className="notice error">{error}</p>}
-    <section className="live-grid">{messages.map((message) => {
-      return <article className="live-card" key={message.id}>
-        {message.photo_path && <PhotoDisplay path={message.photo_path} publicId={publicId} alt={`Recuerdo de ${message.guest_name || "un invitado"}`} className="" />}
-        {message.content && <p>{message.content}</p>}
-        <footer><span>♥</span> {message.guest_name || "Un invitado"}</footer>
-      </article>;
-    })}</section>
-    {event && !event.is_open && <p className="notice">La recepción de recuerdos está cerrada.</p>}
-    {event && !loading && messages.length === 0 && <div className="live-empty"><span>✳</span><h2>Los recuerdos están por llegar</h2><p>Los nuevos mensajes aparecerán acá automáticamente.</p></div>}
+    {error && <p className="notice error" role="alert">{error}</p>}
+    {event && !event.is_open && <p className="notice">Los envíos están pausados. Avisale al organizador si querés compartir un recuerdo.</p>}
+    {messages.length > 0 ? <>
+      <section className="live-grid" aria-label="Collage de recuerdos" style={{ gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rowCount}, minmax(0, 1fr))` }}>
+        {visibleMessages.map((message) => <article className={`live-card${message.photo_path ? "" : " live-card--text"}`} key={message.id}>
+          {message.photo_path && <PhotoDisplay path={message.photo_path} publicId={publicId} alt={`Recuerdo de ${message.guest_name || "un invitado"}`} className="live-photo" />}
+          <div className="live-card-caption">
+            {message.content && <p>{message.content}</p>}
+            <footer><span>♥</span> {message.guest_name || "Un invitado"}</footer>
+          </div>
+        </article>)}
+      </section>
+      <p className="live-collage-status" aria-live="off">Mostrando recuerdos {firstVisibleMessage} a {lastVisibleMessage} de {messages.length}{pageCount > 1 ? " · cambian automáticamente" : ""}</p>
+    </> : event && !loading && <div className="live-empty"><span>✳</span><h2>Los recuerdos están por llegar</h2><p>Cuando alguien envíe una foto o mensaje, aparecerá acá automáticamente.</p></div>}
     <footer className="live-footer">Una celebración compartida con <strong>fefo_dj_</strong></footer>
   </main>;
 }

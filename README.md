@@ -42,7 +42,7 @@ El registro usa confirmación de correo si está habilitada en Supabase. Si el u
 - `/dashboard`: crear, editar y eliminar eventos propios.
 - `/events/:id`: QR, apertura/cierre de recepción y eliminación de mensajes.
 - `/join/:publicId`: formulario público para enviar texto, nombre opcional y fotos JPG/PNG/WebP; las imágenes mayores a 1 MB se optimizan en el navegador antes de subirlas y se limitan a 5 MB.
-- `/live/:publicId`: pantalla pública que actualiza los mensajes aprobados cada cinco segundos.
+- `/live/:publicId`: pantalla pública sin desplazamiento que actualiza los recuerdos cada cinco segundos y alterna automáticamente entre collages legibles cada diez segundos cuando hay muchos; muestra hasta cuatro recuerdos en móviles, seis en pantallas medianas y ocho en pantallas grandes.
 
 Las rutas de administración requieren una sesión. Los invitados no necesitan cuenta. Los mensajes nuevos se publican automáticamente en la pantalla en vivo; el anfitrión puede eliminarlos desde el panel del evento. Esto permite que cualquier invitado con el enlace publique contenido visible para todos.
 
