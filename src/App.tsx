@@ -352,32 +352,39 @@ function GuestPage() {
     if (!event || (!content.trim() && !photo)) { setError("Escribí un mensaje o elegí una foto."); return; }
     setBusy(true); setError("");
     setBusyLabel(photo ? "Preparando la foto…" : "Enviando tu mensaje…");
-    let uploadedPath: string | null = null;
     try {
       if (photo) {
         if (!["image/jpeg", "image/png", "image/webp"].includes(photo.type)) throw new Error("Usá una imagen JPG, PNG o WebP.");
         const uploadPhoto = photo.size > maxPhotoSize ? await compressPhoto(photo) : photo;
         setBusyLabel("Subiendo la foto…");
-        const safeName = uploadPhoto.name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]/g, "-").slice(-80);
-        uploadedPath = `${event.public_id}/${crypto.randomUUID()}-${safeName}`;
-        const { error: uploadError } = await client().storage.from("event-photos").upload(uploadedPath, uploadPhoto, { contentType: uploadPhoto.type, upsert: false });
-        if (uploadError) throw uploadError;
+        const form = new FormData();
+        form.set("public_id", event.public_id);
+        form.set("guest_name", guestName);
+        form.set("content", content);
+        form.set("photo", uploadPhoto, uploadPhoto.name);
+        const { error: uploadError } = await client().functions.invoke("event-photo-upload", { body: form });
+        if (uploadError) {
+          if (uploadError.context instanceof Response) {
+            const errorBody: unknown = await uploadError.context.clone().json();
+            if (typeof errorBody === "object" && errorBody !== null && "error" in errorBody && typeof errorBody.error === "string") {
+              throw new Error(errorBody.error);
+            }
+          }
+          throw uploadError;
+        }
+      } else {
+        setBusyLabel("Publicando tu recuerdo…");
+        const { error: insertError } = await client().from("messages").insert({
+          event_id: event.id,
+          guest_name: guestName.trim() || null,
+          content: content.trim() || null,
+          photo_path: null,
+        });
+        if (insertError) throw insertError;
       }
-      setBusyLabel("Publicando tu recuerdo…");
-      const { error: insertError } = await client().from("messages").insert({
-        event_id: event.id,
-        guest_name: guestName.trim() || null,
-        content: content.trim() || null,
-        photo_path: uploadedPath,
-      });
-      if (insertError) throw insertError;
       setSent(true);
       setContent(""); setGuestName(""); setPhoto(null);
     } catch (submitError) {
-      if (uploadedPath) {
-        const { error: cleanupError } = await client().storage.from("event-photos").remove([uploadedPath]);
-        if (cleanupError) console.error("No se pudo limpiar una foto sin mensaje:", cleanupError.message);
-      }
       setError(messageOf(submitError));
     } finally {
       setBusy(false);

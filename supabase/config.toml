@@ -5,3 +5,6 @@ enabled = true
 
 [functions.event-photo-url]
 verify_jwt = false
+
+[functions.event-photo-upload]
+verify_jwt = false
