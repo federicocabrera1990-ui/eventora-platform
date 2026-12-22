@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, Navigate, Outlet, Route, Routes, useNavigate, useParams } from "react-router-dom";
-import { QRCodeSVG } from "qrcode.react";
+import { QRCodeCanvas } from "qrcode.react";
 import type { Session } from "@supabase/supabase-js";
 import { isSupabaseConfigured, requireSupabase, supabase } from "./lib/supabase";
 import type { EventRecord, GuestEvent, MessageRecord } from "./lib/types";
@@ -86,9 +86,9 @@ export default function App() {
     };
   }, []);
 
-  if (!authReady) return <main className="center-screen"><p>Cargando Eventora…</p></main>;
+  if (!authReady) return <main className="center-screen"><p>Cargando fefo_dj_…</p></main>;
   if (!isSupabaseConfigured && window.location.pathname !== "/") {
-    return <PublicShell><h1>Falta conectar Supabase</h1><p className="muted">Configurá las variables de entorno indicadas en el README para usar Eventora.</p></PublicShell>;
+    return <PublicShell><h1>Falta conectar Supabase</h1><p className="muted">Configurá las variables de entorno indicadas en el README para usar fefo_dj_.</p></PublicShell>;
   }
   return (
     <Routes>
@@ -138,7 +138,7 @@ function AuthPage() {
   return (
     <main className="auth-layout">
       <section className="auth-story">
-        <Link className="brand brand-light" to="/">eventora<span>.</span></Link>
+        <Link className="brand brand-light" to="/">fefo_dj<span>_</span></Link>
         <div>
           <p className="eyebrow">CADA MOMENTO, EN COMÚN</p>
           <h1>Las historias de tu evento, en un solo lugar.</h1>
@@ -148,7 +148,7 @@ function AuthPage() {
       </section>
       <section className="auth-panel">
         <div className="auth-card">
-          <p className="eyebrow">BIENVENIDO A EVENTORA</p>
+          <p className="eyebrow">BIENVENIDO A FEFO_DJ_</p>
           <h2>{mode === "login" ? "Iniciá sesión" : "Creá tu cuenta"}</h2>
           <p className="muted">{mode === "login" ? "Administrá tus eventos y recuerdos." : "Empezá a reunir los mejores momentos."}</p>
           {!isSupabaseConfigured && <div className="notice warning">Para comenzar, configurá las credenciales de Supabase en <code>.env</code>.</div>}
@@ -308,13 +308,52 @@ function EventManager() {
       <header className="page-heading manager-heading"><div><p className="eyebrow">PANEL DEL EVENTO</p><h1>{event.title}</h1><p className="muted">{dateLabel(event.event_date)}</p></div><button className={`button ${event.is_open ? "quiet" : "primary"}`} onClick={() => void toggleOpen()}>{event.is_open ? "Cerrar recepción" : "Abrir recepción"}</button></header>
       {error && <p className="notice error" role="alert">{error}</p>}
       <section className="manage-grid">
-        <div className="panel qr-panel"><p className="eyebrow">INVITÁ A TUS PERSONAS</p><h2>Compartí el QR</h2><p className="muted">Tus invitados pueden abrir este enlace desde su celular para dejar un mensaje o una foto.</p><div className="qr-box"><QRCodeSVG value={joinUrl} size={190} level="M" includeMargin /></div><a className="button primary wide" href={joinUrl} target="_blank" rel="noreferrer">Abrir página de invitados ↗</a><p className="copy-link">{joinUrl}</p><Link className="button quiet wide" to={`/live/${event.public_id}`} target="_blank">Abrir pantalla en vivo ↗</Link></div>
+        <div className="panel qr-panel">
+          <p className="eyebrow">INVITÁ A TUS PERSONAS</p><h2>Compartí el QR</h2>
+          <p className="muted">Tus invitados pueden abrir este enlace desde su celular para dejar un mensaje o una foto.</p>
+          <InviteQr publicId={event.public_id} size={190} downloadable />
+          <a className="button primary wide" href={joinUrl} target="_blank" rel="noreferrer">Abrir página de invitados ↗</a>
+          <p className="copy-link">{joinUrl}</p>
+          <Link className="button quiet wide" to={`/live/${event.public_id}`} target="_blank">Abrir pantalla en vivo ↗</Link>
+        </div>
         <div className="panel moderation-panel"><div className="section-title"><div><p className="eyebrow">PUBLICACIÓN AUTOMÁTICA</p><h2>Mensajes recibidos</h2></div><span className="count-badge">{messages.length} recuerdos</span></div>
           {messages.length === 0 ? <p className="empty-small muted">Todavía no hay recuerdos. Compartí el QR para empezar.</p> : <div className="message-list">{messages.map((message) => <MessageCard key={message.id} message={message} publicId={event.public_id} onDelete={() => void removeMessage(message)} />)}</div>}
         </div>
       </section>
     </AppFrame>
   );
+}
+
+function InviteQr({ publicId, size, downloadable = false }: { publicId: string; size: number; downloadable?: boolean }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const joinUrl = `${window.location.origin}/join/${publicId}`;
+
+  function download() {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const link = document.createElement("a");
+    link.href = canvas.toDataURL("image/png");
+    link.download = `fefo_dj-${publicId}-qr.png`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
+
+  return <div className="invite-qr">
+    <div className="qr-box">
+      <QRCodeCanvas
+        ref={canvasRef}
+        value={joinUrl}
+        size={downloadable ? 512 : size}
+        style={downloadable ? { height: size, width: size } : undefined}
+        level="H"
+        includeMargin
+        bgColor="#ffffff"
+        aria-label="Código QR para entrar al evento"
+      />
+    </div>
+    {downloadable && <button className="button quiet wide" type="button" onClick={download}>Descargar QR (PNG)</button>}
+  </div>;
 }
 
 function MessageCard({ message, publicId, onDelete }: { message: MessageRecord; publicId: string; onDelete: () => void }) {
@@ -430,8 +469,11 @@ function LivePage() {
     return () => window.clearInterval(timer);
   }, [publicId]);
   return <main className="live-screen">
-    <header className="live-header"><Link to="/" className="brand">eventora<span>.</span></Link><span className="live-indicator"><i /> EN VIVO</span></header>
-    <section className="live-title"><p className="eyebrow">RECUERDOS COMPARTIDOS</p><h1>{event?.title || (loading ? "Cargando evento…" : "No encontramos este evento")}</h1><p className="muted">Un momento especial, visto a través de quienes lo comparten.</p></section>
+    <header className="live-header"><Link to="/" className="brand">fefo_dj<span>_</span></Link><span className="live-indicator"><i /> EN VIVO</span></header>
+    <section className="live-hero">
+      <div className="live-title"><p className="eyebrow">RECUERDOS COMPARTIDOS</p><h1>{event?.title || (loading ? "Cargando evento…" : "No encontramos este evento")}</h1><p className="muted">Un momento especial, visto a través de quienes lo comparten.</p></div>
+      {event && <aside className="live-invite"><div className="live-invite-copy"><p className="eyebrow">SUMATE A LA FIESTA</p><h2>Compartí tu recuerdo</h2><p className="muted">Escaneá el QR para enviar tu mensaje o foto.</p></div><InviteQr publicId={event.public_id} size={156} /></aside>}
+    </section>
     {error && <p className="notice error">{error}</p>}
     <section className="live-grid">{messages.map((message) => {
       return <article className="live-card" key={message.id}>
@@ -442,7 +484,7 @@ function LivePage() {
     })}</section>
     {event && !event.is_open && <p className="notice">La recepción de recuerdos está cerrada.</p>}
     {event && !loading && messages.length === 0 && <div className="live-empty"><span>✳</span><h2>Los recuerdos están por llegar</h2><p>Los nuevos mensajes aparecerán acá automáticamente.</p></div>}
-    <footer className="live-footer">Una celebración compartida con <strong>eventora.</strong></footer>
+    <footer className="live-footer">Una celebración compartida con <strong>fefo_dj_</strong></footer>
   </main>;
 }
 
@@ -470,11 +512,11 @@ function PhotoDisplay({ path, publicId, alt, className }: { path: string; public
 function AppFrame({ children, onSignOut }: { children: React.ReactNode; onSignOut?: () => void }) {
   const [email, setEmail] = useState("");
   useEffect(() => { void client().auth.getUser().then(({ data }) => setEmail(data.user?.email ?? "")); }, []);
-  return <div className="app-shell"><aside className="sidebar"><Link to="/dashboard" className="brand">eventora<span>.</span></Link><div className="sidebar-label">ESPACIO DE TRABAJO</div><Link className="nav-link" to="/dashboard"><span>▦</span>Mis eventos</Link><div className="sidebar-bottom"><div className="account-avatar">{email.slice(0, 1).toUpperCase() || "E"}</div><div className="account-info"><strong>{email || "Tu cuenta"}</strong><span>Organizador</span></div><button className="icon-button" aria-label="Cerrar sesión" onClick={onSignOut}>↗</button></div></aside><main className="app-main"><div className="mobile-header"><Link to="/dashboard" className="brand">eventora<span>.</span></Link>{onSignOut && <button className="text-button" onClick={onSignOut}>Salir</button>}</div><div className="content-wrap">{children}</div></main></div>;
+  return <div className="app-shell"><aside className="sidebar"><Link to="/dashboard" className="brand">fefo_dj<span>_</span></Link><div className="sidebar-label">ESPACIO DE TRABAJO</div><Link className="nav-link" to="/dashboard"><span>▦</span>Mis eventos</Link><div className="sidebar-bottom"><div className="account-avatar">{email.slice(0, 1).toUpperCase() || "E"}</div><div className="account-info"><strong>{email || "Tu cuenta"}</strong><span>Organizador</span></div><button className="icon-button" aria-label="Cerrar sesión" onClick={onSignOut}>↗</button></div></aside><main className="app-main"><div className="mobile-header"><Link to="/dashboard" className="brand">fefo_dj<span>_</span></Link>{onSignOut && <button className="text-button" onClick={onSignOut}>Salir</button>}</div><div className="content-wrap">{children}</div></main></div>;
 }
 
 function PublicShell({ children }: { children: React.ReactNode }) {
-  return <main className="public-shell"><Link to="/" className="brand">eventora<span>.</span></Link><div className="public-content">{children}</div><p className="public-footer">Momentos que merecen quedarse. <strong>eventora.</strong></p></main>;
+  return <main className="public-shell"><Link to="/" className="brand">fefo_dj<span>_</span></Link><div className="public-content">{children}</div><p className="public-footer">Momentos que merecen quedarse. <strong>fefo_dj_</strong></p></main>;
 }
 
 function NotFound() {
