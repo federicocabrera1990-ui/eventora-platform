@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;0,6..96,700;1,6..96,400;1,6..96,700&family=Bricolage+Grotesque:wght@500;700&family=Caveat:wght@700&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;0,6..96,700;1,6..96,400;1,6..96,700&family=Bricolage+Grotesque:wght@500;700&family=Caveat:wght@700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&family=Montserrat:wght@500;600;700&display=swap");
 
 :root {
   font-family: "DM Sans", sans-serif;
@@ -267,25 +267,25 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .purple-name { color: #ffd35c; font: 700 clamp(32px, 5vw, 88px)/1 "Caveat", cursive; margin: 3vh 0 0; overflow-wrap: anywhere; }
 .purple-empty { color: #fdf8ff; font: 700 clamp(30px, 4vw, 72px)/1.2 "Bricolage Grotesque", sans-serif; margin: 0; max-width: 70vw; text-align: center; }
 .purple-qr { align-items: center; background: #fff; border-radius: 10px; bottom: 3vmin; color: #24143a; display: flex; flex-direction: column; font: 700 clamp(13px, 2vmin, 22px)/1.2 "DM Sans", sans-serif; gap: 1vmin; padding: 1.5vmin; position: absolute; right: 3vmin; text-align: center; z-index: 3; }
-.purple-qr .invite-qr, .purple-qr .qr-box { height: 18vmin; margin: 0; padding: 0; width: 18vmin; }
+.purple-qr .invite-qr, .purple-qr .qr-box { height: 20vmin; margin: 0; padding: 0; width: 20vmin; }
 .purple-qr .qr-box { border: 0; }
 .purple-qr .qr-box canvas { height: 100% !important; width: 100% !important; }
 .purple-error { background: #fff0ed; border-radius: 8px; color: #984b3e; font: 600 14px/1.4 "DM Sans", sans-serif; left: 3vmin; margin: 0; padding: 10px 14px; position: absolute; top: 3vmin; z-index: 4; }
 .purple-progress { animation: purple-progress 8s linear both; background: #ffd35c; bottom: 0; height: 7px; left: 0; position: absolute; transform-origin: left; z-index: 4; }
-.magazine-screen { background: #2b2b2b; color: #141414; cursor: pointer; font-family: "Bodoni Moda", Georgia, serif; height: 100vh; height: 100dvh; overflow: hidden; position: fixed; width: 100vw; }
+.magazine-screen { background: #2b2b2b; color: #141414; cursor: pointer; font-family: "Cormorant Garamond", Georgia, serif; height: 100vh; height: 100dvh; overflow: hidden; position: fixed; width: 100vw; }
 .magazine-book { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); height: 100%; perspective: 2500px; }
 .magazine-cover { background: #2b2b2b; isolation: isolate; min-height: 0; overflow: hidden; position: relative; transform-origin: right center; transition: transform .7s, filter .7s; }
 .magazine-cover img { display: block; height: 100%; object-fit: contain; position: absolute; width: 100%; z-index: -1; }
 .magazine-cover::after { background: linear-gradient(#0007, transparent 35%, transparent 80%, #0007); content: ""; inset: 0; pointer-events: none; position: absolute; z-index: -1; }
-.magazine-cover h1 { color: #fff; font: 700 24vmin/1.05 "Bodoni Moda", Georgia, serif; left: 3vmin; margin: 0; max-height: 75%; overflow-wrap: anywhere; position: absolute; right: 3vmin; text-align: center; text-shadow: 0 2px 18px #0009; top: 2vmin; z-index: 1; }
-.magazine-event-subtitle { bottom: 3vmin; color: #fff; font-size: 4vmin; left: 4vmin; line-height: 1.2; margin: 0; max-width: calc(100% - 8vmin); overflow-wrap: anywhere; position: absolute; text-shadow: 0 2px 12px #000b; z-index: 1; }
+.magazine-cover h1 { color: #fff; font: 700 24vmin/0.92 "Cormorant Garamond", Georgia, serif; left: 3vmin; letter-spacing: -0.02em; margin: 0; max-height: 75%; overflow-wrap: anywhere; position: absolute; right: 3vmin; text-align: center; text-shadow: 0 2px 18px #0009; top: 2vmin; z-index: 1; }
+.magazine-event-subtitle { bottom: 3vmin; color: #fff; font: 600 clamp(26px, 3.5vmin, 54px)/1.15 "Montserrat", sans-serif; left: 4vmin; letter-spacing: 0.02em; margin: 0; max-width: calc(100% - 8vmin); overflow-wrap: anywhere; position: absolute; text-shadow: 0 2px 12px #000b; z-index: 1; }
 .magazine-page { background: #fff; box-shadow: inset 3vmin 0 4vmin -3vmin #0005; display: flex; flex-direction: column; min-height: 0; overflow: hidden; padding: 6vmin 6vmin 3vmin; }
 .magazine-copy { align-items: flex-start; display: flex; flex: 1 1 0; flex-direction: column; justify-content: center; min-height: 0; overflow: hidden; overflow-wrap: anywhere; }
-.magazine-copy blockquote { font-style: italic; line-height: 1.25; margin: 0; max-height: 100%; overflow: hidden; white-space: pre-wrap; }
-.magazine-name { color: #b3123f; font-size: clamp(26px, 4vmin, 58px); font-weight: 700; margin: 3vmin 0 0; overflow-wrap: anywhere; }
+.magazine-copy blockquote { font-style: italic; font-weight: 600; line-height: 1.18; margin: 0; max-height: 100%; overflow: hidden; white-space: pre-wrap; }
+.magazine-name { color: #b3123f; font-family: "Caveat", cursive; font-size: clamp(34px, 5vmin, 72px); font-weight: 700; margin: 3vmin 0 0; overflow-wrap: anywhere; }
 .magazine-empty { font-size: clamp(32px, 5vmin, 68px); font-style: italic; line-height: 1.2; margin: 0; text-align: center; width: 100%; }
 .magazine-qr { align-items: center; border-top: 2px solid #141414; display: flex; flex: 0 0 auto; font-size: clamp(16px, 2.5vmin, 24px); gap: 2vmin; line-height: 1.35; margin-top: 2vmin; padding-top: 2vmin; }
-.magazine-qr .invite-qr, .magazine-qr .qr-box { flex: 0 0 auto; height: 16vmin; margin: 0; padding: 0; width: 16vmin; }
+.magazine-qr .invite-qr, .magazine-qr .qr-box { flex: 0 0 auto; height: 18vmin; margin: 0; padding: 0; width: 18vmin; }
 .magazine-qr .qr-box { border: 0; }
 .magazine-qr .qr-box canvas { height: 100% !important; width: 100% !important; }
 .magazine-qr > div { display: flex; flex-direction: column; gap: .5vmin; }
@@ -308,12 +308,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   .magazine-book { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
   .magazine-cover { transform-origin: center bottom; }
   .magazine-cover h1 { font-size: 19vmin; }
-  .magazine-event-subtitle { font-size: 5vmin; }
+  .magazine-event-subtitle { font-size: clamp(22px, 4vmin, 42px); }
   .magazine-page { padding: 3vmin 6vmin 2vmin; }
   .magazine-copy { align-items: center; text-align: center; }
   .magazine-name { margin-top: 1.5vmin; }
   .magazine-qr { font-size: clamp(14px, 2vmin, 21px); gap: 3vmin; margin-top: 1vmin; padding-top: 1vmin; }
-  .magazine-qr .invite-qr, .magazine-qr .qr-box { height: 12vmin; width: 12vmin; }
+  .magazine-qr .invite-qr, .magazine-qr .qr-box { height: 14vmin; width: 14vmin; }
   .magazine-book.is-turning .magazine-cover { transform: rotateX(-90deg); }
 }
 @media (prefers-reduced-motion: reduce) {

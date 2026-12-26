@@ -733,7 +733,7 @@ function LivePage() {
               </p>}
             </div>
             {event && <aside className="magazine-qr">
-              <InviteQr publicId={event.public_id} size={150} />
+              <InviteQr publicId={event.public_id} size={180} />
               <div><strong>Salí en la tapa</strong><span>Apuntá la cámara del celular al QR y tocá el enlace para subir tu foto y saludo.</span></div>
             </aside>}
           </section>
@@ -763,7 +763,7 @@ function LivePage() {
       </section>
       {error && <p className="purple-error" role="alert">{error}</p>}
       {event && <aside className="purple-qr">
-        <InviteQr publicId={event.public_id} size={180} />
+        <InviteQr publicId={event.public_id} size={200} />
         <strong>Sube tu foto</strong>
       </aside>}
       {singlePhotoSlide && <div className="purple-progress" key={singlePhotoSlide.cycle} />}
