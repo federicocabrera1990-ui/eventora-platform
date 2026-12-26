@@ -270,7 +270,7 @@ function Dashboard() {
         <form className="event-form panel stack" onSubmit={saveEvent}>
           <div className="form-heading"><h2>{editing ? "Editar evento" : "Nuevo evento"}</h2><button className="text-button" type="button" onClick={() => setShowForm(false)}>Cancelar</button></div>
           <label>Nombre del evento<input required maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ej. Cumpleaños de Ana" /></label>
-          <label>Descripción<textarea maxLength={1000} rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Contales un poco sobre el evento…" /></label>
+          <label>Descripción / texto de portada<textarea maxLength={1000} rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ej. Mis XV años" /></label>
           <label>Fecha y hora<input type="datetime-local" value={eventDate} onChange={(e) => setEventDate(e.target.value)} /></label>
           <button className="button primary" disabled={saving}>{saving ? "Guardando…" : editing ? "Guardar cambios" : "Crear evento"}</button>
         </form>
@@ -699,6 +699,7 @@ function LivePage() {
     const commentLength = singlePhotoSlide?.photo.content?.length ?? 0;
     const commentSize = commentLength > 160 ? "2.2vmax" : commentLength > 70 ? "3vmax" : "4.5vmax";
     const magazineEventTitle = event?.title?.trim() ?? "";
+    const magazineEventSubtitle = event?.description?.trim() || "Mis XV años";
     if (event?.live_theme === "magazine") {
       return <main className="magazine-screen" onClick={() => void toggleFullscreen()}>
         <div className={`magazine-book${singlePhotoLeaving ? " is-turning" : ""}`} aria-live="polite">
@@ -720,6 +721,7 @@ function LivePage() {
             >
               {magazineEventTitle}
             </h1>
+            <p className="magazine-event-subtitle">{magazineEventSubtitle}</p>
           </figure>
           <section className="magazine-page">
             <div className="magazine-copy">

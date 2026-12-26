@@ -278,6 +278,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .magazine-cover img { display: block; height: 100%; object-fit: contain; position: absolute; width: 100%; z-index: -1; }
 .magazine-cover::after { background: linear-gradient(#0007, transparent 35%, transparent 80%, #0007); content: ""; inset: 0; pointer-events: none; position: absolute; z-index: -1; }
 .magazine-cover h1 { color: #fff; font: 700 24vmin/1.05 "Bodoni Moda", Georgia, serif; left: 3vmin; margin: 0; max-height: 75%; overflow-wrap: anywhere; position: absolute; right: 3vmin; text-align: center; text-shadow: 0 2px 18px #0009; top: 2vmin; z-index: 1; }
+.magazine-event-subtitle { bottom: 3vmin; color: #fff; font-size: 4vmin; left: 4vmin; line-height: 1.2; margin: 0; max-width: calc(100% - 8vmin); overflow-wrap: anywhere; position: absolute; text-shadow: 0 2px 12px #000b; z-index: 1; }
 .magazine-page { background: #fff; box-shadow: inset 3vmin 0 4vmin -3vmin #0005; display: flex; flex-direction: column; min-height: 0; overflow: hidden; padding: 6vmin 6vmin 3vmin; }
 .magazine-copy { align-items: flex-start; display: flex; flex: 1 1 0; flex-direction: column; justify-content: center; min-height: 0; overflow: hidden; overflow-wrap: anywhere; }
 .magazine-copy blockquote { font-style: italic; line-height: 1.25; margin: 0; max-height: 100%; overflow: hidden; white-space: pre-wrap; }
@@ -307,7 +308,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   .magazine-book { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
   .magazine-cover { transform-origin: center bottom; }
   .magazine-cover h1 { font-size: 19vmin; }
-  .magazine-cover > p { font-size: 5vmin; }
+  .magazine-event-subtitle { font-size: 5vmin; }
   .magazine-page { padding: 3vmin 6vmin 2vmin; }
   .magazine-copy { align-items: center; text-align: center; }
   .magazine-name { margin-top: 1.5vmin; }
