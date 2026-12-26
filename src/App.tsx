@@ -698,6 +698,7 @@ function LivePage() {
   if (isSinglePhotoTheme) {
     const commentLength = singlePhotoSlide?.photo.content?.length ?? 0;
     const commentSize = commentLength > 160 ? "2.2vmax" : commentLength > 70 ? "3vmax" : "4.5vmax";
+    const magazineEventTitle = event?.title?.trim() ?? "";
     if (event?.live_theme === "magazine") {
       return <main className="magazine-screen" onClick={() => void toggleFullscreen()}>
         <div className={`magazine-book${singlePhotoLeaving ? " is-turning" : ""}`} aria-live="polite">
@@ -706,8 +707,19 @@ function LivePage() {
               src={singlePhotoSlide.url}
               alt={singlePhotoSlide.photo.guest_name ? `Foto compartida por ${singlePhotoSlide.photo.guest_name}` : "Foto compartida"}
             />}
-            <h1>LU</h1>
-            <p>Mis XV años</p>
+            <h1
+              key={magazineEventTitle}
+              className="magazine-event-title"
+              style={{
+                fontSize: magazineEventTitle.length > 30
+                  ? "10vmin"
+                  : magazineEventTitle.length > 18
+                    ? "14vmin"
+                    : undefined,
+              }}
+            >
+              {magazineEventTitle}
+            </h1>
           </figure>
           <section className="magazine-page">
             <div className="magazine-copy">
