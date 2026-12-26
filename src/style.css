@@ -1,7 +1,7 @@
-@import url("https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;0,6..96,700;1,6..96,400;1,6..96,700&family=Bricolage+Grotesque:wght@500;700&family=Caveat:wght@700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&family=Montserrat:wght@500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;0,6..96,700;1,6..96,400;1,6..96,700&family=Bricolage+Grotesque:wght@500;700&family=Caveat:wght@700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&family=Montserrat:wght@400;500;600;700&display=swap");
 
 :root {
-  font-family: "DM Sans", sans-serif;
+  font-family: "Montserrat", sans-serif;
   color: #242b28;
   background: #f7f5f0;
   font-synthesis: none;
@@ -27,7 +27,7 @@ a { color: inherit; text-decoration: none; }
 .eyebrow { color: var(--green); font-size: 11px; font-weight: 700; letter-spacing: 1.5px; margin: 0 0 12px; }
 .muted { color: var(--muted); line-height: 1.6; }
 h1, h2, p { margin-top: 0; }
-h1, h2 { font-family: "Manrope", sans-serif; letter-spacing: -1px; }
+h1, h2 { font-family: "Cormorant Garamond", Georgia, serif; font-weight: 700; letter-spacing: -0.02em; }
 h1 { font-size: clamp(32px, 5vw, 46px); line-height: 1.12; margin-bottom: 12px; }
 h2 { font-size: 22px; line-height: 1.25; }
 .button { align-items: center; border: 1px solid transparent; border-radius: 9px; display: inline-flex; font-size: 15px; font-weight: 700; justify-content: center; min-height: 48px; padding: 0 18px; transition: background .15s, transform .15s; }
@@ -281,10 +281,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .magazine-event-subtitle { bottom: 3vmin; color: #fff; font: 600 clamp(26px, 3.5vmin, 54px)/1.15 "Montserrat", sans-serif; left: 4vmin; letter-spacing: 0.02em; margin: 0; max-width: calc(100% - 8vmin); overflow-wrap: anywhere; position: absolute; text-shadow: 0 2px 12px #000b; z-index: 1; }
 .magazine-page { background: #fff; box-shadow: inset 3vmin 0 4vmin -3vmin #0005; display: flex; flex-direction: column; min-height: 0; overflow: hidden; padding: 6vmin 6vmin 3vmin; }
 .magazine-copy { align-items: flex-start; display: flex; flex: 1 1 0; flex-direction: column; justify-content: center; min-height: 0; overflow: hidden; overflow-wrap: anywhere; }
-.magazine-copy blockquote { font-style: italic; font-weight: 600; line-height: 1.18; margin: 0; max-height: 100%; overflow: hidden; white-space: pre-wrap; }
+.magazine-copy blockquote { font-family: "Cormorant Garamond", Georgia, serif; font-style: italic; font-weight: 600; line-height: 1.18; margin: 0; max-height: 100%; overflow: hidden; white-space: pre-wrap; }
 .magazine-name { color: #b3123f; font-family: "Caveat", cursive; font-size: clamp(34px, 5vmin, 72px); font-weight: 700; margin: 3vmin 0 0; overflow-wrap: anywhere; }
-.magazine-empty { font-size: clamp(32px, 5vmin, 68px); font-style: italic; line-height: 1.2; margin: 0; text-align: center; width: 100%; }
-.magazine-qr { align-items: center; border-top: 2px solid #141414; display: flex; flex: 0 0 auto; font-size: clamp(16px, 2.5vmin, 24px); gap: 2vmin; line-height: 1.35; margin-top: 2vmin; padding-top: 2vmin; }
+.magazine-empty { font-family: "Cormorant Garamond", Georgia, serif; font-size: clamp(32px, 5vmin, 68px); font-style: italic; line-height: 1.2; margin: 0; text-align: center; width: 100%; }
+.magazine-qr { align-items: center; border-top: 2px solid #141414; display: flex; flex: 0 0 auto; font-family: "Montserrat", sans-serif; font-size: clamp(16px, 2.5vmin, 24px); gap: 2vmin; line-height: 1.35; margin-top: 2vmin; padding-top: 2vmin; }
 .magazine-qr .invite-qr, .magazine-qr .qr-box { flex: 0 0 auto; height: 18vmin; margin: 0; padding: 0; width: 18vmin; }
 .magazine-qr .qr-box { border: 0; }
 .magazine-qr .qr-box canvas { height: 100% !important; width: 100% !important; }
