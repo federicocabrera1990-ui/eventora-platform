@@ -34,12 +34,12 @@ fefo_dj_ reúne los recuerdos de un evento: el anfitrión crea un evento, compar
 
    Abrí la dirección que Vite muestra (normalmente `http://localhost:5173`). Para comprobar la versión de producción: `npm run build` y luego `npm run preview`.
 
-El registro usa confirmación de correo si está habilitada en Supabase. Si el usuario no inicia sesión automáticamente después de registrarse, confirmá el correo y volvé a iniciar sesión.
+La plataforma no ofrece registro: iniciá sesión con la cuenta propietaria creada en Supabase.
 
 ## Flujos disponibles
 
-- `/`: registro e inicio de sesión.
-- `/dashboard`: crear, editar y eliminar eventos propios.
+- `/`: inicio de sesión privado.
+- `/dashboard`: crear, editar y eliminar eventos (solo para la cuenta propietaria).
 - `/events/:id`: QR, apertura/cierre de recepción, ajustes de estilo de la pantalla en vivo y eliminación de mensajes.
 - `/join/:publicId`: formulario público para enviar texto, nombre opcional y fotos JPG/PNG/WebP; las imágenes mayores a 1 MB se optimizan en el navegador antes de subirlas y se limitan a 5 MB.
 - `/live/:publicId`: galería pública a pantalla completa con el QR real del evento. Los estilos de mosaico muestran fotos aprobadas con su nombre y mensaje, rotan según el intervalo elegido (5, 8, 12 o 15 segundos) y buscan novedades cada cinco segundos. El estilo **Muro morado** presenta una foto por vez, muestra el nombre del evento y los datos originales de cada publicación, cambia cada ocho segundos y consulta novedades cada 15 segundos.
@@ -49,7 +49,9 @@ Las rutas de administración requieren una sesión. Los invitados no necesitan c
 
 ## Seguridad y datos
 
-- `supabase/schema.sql` activa RLS y separa los eventos por `owner_id`; solo el propietario puede administrar sus eventos y eliminar mensajes.
+- `supabase/schema.sql` activa RLS y restringe toda la administración a la única cuenta de `platform_owner`; los invitados siguen enviando mensajes sin cuenta.
+- La migración `20261227063000_single_platform_owner.sql` registra como propietario único al dueño de los eventos existentes cuando todos pertenecen a una sola cuenta. Si hay eventos de varias cuentas, la migración no elige a nadie: cargá manualmente en `public.platform_owner` el UUID de tu usuario de Supabase antes de administrar eventos.
+- Para impedir también que se creen cuentas desde la API de autenticación, desactivá **Allow new users to sign up** en **Supabase → Authentication → Settings → User Signups**. Creá la cuenta propietaria desde **Authentication → Users**; los invitados no necesitan cuenta.
 - Las funciones RPC públicas consultan un único evento por su identificador de invitación; los invitados no tienen lectura directa de las tablas. Pueden publicar mensajes en eventos abiertos.
 - El bucket `event-photos` es privado. Las fotos se leen mediante URL firmadas solo para el anfitrión o cuando el mensaje fue aprobado. Las fotos de invitados se reciben mediante la función `event-photo-upload`, que valida que el evento siga abierto y usa la clave de servicio solo del lado servidor.
 - No se usa ni se necesita `service_role` en el frontend. Para limitar spam antes de publicar, configurá CAPTCHA/rate limiting en Supabase o delante de los formularios; RLS no es un sistema de limitación de frecuencia.

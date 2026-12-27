@@ -163,11 +163,31 @@ export default function App() {
 }
 
 function Protected({ session }: { session: Session | null }) {
-  return session ? <Outlet /> : <Navigate to="/" replace />;
+  const [isOwner, setIsOwner] = useState<boolean | null>(null);
+  const [error, setError] = useState("");
+  async function signOut() {
+    const { error: signOutError } = await client().auth.signOut();
+    if (signOutError) setError(signOutError.message);
+  }
+  useEffect(() => {
+    if (!session) return;
+    let active = true;
+    client().rpc("is_platform_owner").then(({ data, error: ownerError }) => {
+      if (!active) return;
+      if (ownerError) setError(ownerError.message);
+      else setIsOwner(data === true);
+    });
+    return () => { active = false; };
+  }, [session]);
+
+  if (!session) return <Navigate to="/" replace />;
+  if (error) return <PublicShell><h1>No se pudo verificar el acceso</h1><p className="notice error">{error}</p></PublicShell>;
+  if (isOwner === null) return <main className="center-screen"><p>Verificando acceso…</p></main>;
+  if (!isOwner) return <PublicShell><h1>Acceso exclusivo</h1><p className="muted">Esta plataforma es privada y solo su propietario puede administrar eventos.</p><button className="button primary" onClick={() => void signOut()}>Cerrar sesión</button></PublicShell>;
+  return <Outlet />;
 }
 
 function AuthPage() {
-  const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -178,14 +198,8 @@ function AuthPage() {
     setBusy(true);
     setNotice("");
     try {
-      const auth = client().auth;
-      const result = mode === "signup"
-        ? await auth.signUp({ email, password })
-        : await auth.signInWithPassword({ email, password });
+      const result = await client().auth.signInWithPassword({ email, password });
       if (result.error) throw result.error;
-      if (mode === "signup" && !result.data.session) {
-        setNotice("Revisá tu correo para confirmar la cuenta y luego iniciá sesión.");
-      }
     } catch (error) {
       setNotice(messageOf(error));
     } finally {
@@ -206,21 +220,16 @@ function AuthPage() {
       </section>
       <section className="auth-panel">
         <div className="auth-card">
-          <p className="eyebrow">BIENVENIDO A FEFO_DJ_</p>
-          <h2>{mode === "login" ? "Iniciá sesión" : "Creá tu cuenta"}</h2>
-          <p className="muted">{mode === "login" ? "Administrá tus eventos y recuerdos." : "Empezá a reunir los mejores momentos."}</p>
+          <p className="eyebrow">ACCESO PRIVADO</p>
+          <h2>Iniciá sesión</h2>
+          <p className="muted">Administrá tus eventos y recuerdos.</p>
           {!isSupabaseConfigured && <div className="notice warning">Para comenzar, configurá las credenciales de Supabase en <code>.env</code>.</div>}
           <form onSubmit={submit} className="stack">
             <label>Correo electrónico<input required type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-            <label>Contraseña<input required type="password" minLength={8} autoComplete={mode === "login" ? "current-password" : "new-password"} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+            <label>Contraseña<input required type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
             {notice && <p className="notice" role="status">{notice}</p>}
-            <button className="button primary wide" disabled={busy || !isSupabaseConfigured}>{busy ? "Un momento…" : mode === "login" ? "Iniciar sesión" : "Crear cuenta"}</button>
+            <button className="button primary wide" disabled={busy || !isSupabaseConfigured}>{busy ? "Un momento…" : "Iniciar sesión"}</button>
           </form>
-          <p className="switch-auth">{mode === "login" ? "¿Todavía no tenés cuenta?" : "¿Ya tenés cuenta?"}{" "}
-            <button className="text-button" onClick={() => { setMode(mode === "login" ? "signup" : "login"); setNotice(""); }}>
-              {mode === "login" ? "Crear cuenta" : "Iniciar sesión"}
-            </button>
-          </p>
         </div>
       </section>
     </main>
