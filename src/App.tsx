@@ -90,6 +90,33 @@ function preloadImage(source: string): Promise<void> {
   });
 }
 
+async function photoToJpegDataUrl(url: string): Promise<string> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error("No se pudo descargar una foto.");
+  const blob = await response.blob();
+  const sourceUrl = URL.createObjectURL(blob);
+  try {
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const nextImage = new Image();
+      nextImage.onload = () => resolve(nextImage);
+      nextImage.onerror = () => reject(new Error("No se pudo preparar una foto."));
+      nextImage.src = sourceUrl;
+    });
+    const scale = Math.min(1, 2200 / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("No se pudo preparar una foto.");
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.88);
+  } finally {
+    URL.revokeObjectURL(sourceUrl);
+  }
+}
+
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -297,6 +324,7 @@ function EventManager() {
   const [messages, setMessages] = useState<MessageRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [generatingPdf, setGeneratingPdf] = useState(false);
   const [draftLiveTheme, setDraftLiveTheme] = useState<LiveTheme | null>(null);
   const [draftSlideshowInterval, setDraftSlideshowInterval] = useState<SlideshowInterval | null>(null);
   const [savingDisplaySettings, setSavingDisplaySettings] = useState(false);
@@ -357,6 +385,133 @@ function EventManager() {
       setSavingDisplaySettings(false);
     }
   }
+
+  async function generateEventPdf() {
+    if (!event) return;
+    setGeneratingPdf(true);
+    setError("");
+    try {
+      const { jsPDF } = await import("jspdf");
+      const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+      doc.setFillColor(250, 247, 240);
+      doc.rect(0, 0, 297, 210, "F");
+      doc.setTextColor(38, 29, 25);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(28);
+      const titleLines = doc.splitTextToSize(event.title, 250) as string[];
+      doc.text(titleLines, 23, 68);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(16);
+      doc.setTextColor(112, 92, 82);
+      doc.text("Álbum de recuerdos", 23, 88);
+      if (event.event_date) {
+        doc.setFontSize(12);
+        doc.text(dateLabel(event.event_date), 23, 102);
+      }
+      if (event.description) {
+        doc.setFontSize(13);
+        doc.setTextColor(38, 29, 25);
+        const descriptionLines = doc.splitTextToSize(event.description, 250) as string[];
+        doc.text(descriptionLines, 23, 118);
+      }
+      doc.setFontSize(11);
+      doc.setTextColor(112, 92, 82);
+      doc.text(`Generado el ${new Date().toLocaleDateString("es", { dateStyle: "long" })}`, 23, 188);
+
+      const photos = messages.filter(
+        (message): message is MessageRecord & { photo_path: string } =>
+          message.status === "approved" && Boolean(message.photo_path),
+      );
+
+      let addedPhotos = 0;
+      for (const photo of photos) {
+        try {
+          const { data, error: urlError } = await client().functions.invoke<{ signedUrl: string }>(
+            "event-photo-url",
+            { body: { public_id: event.public_id, photo_path: photo.photo_path } },
+          );
+          if (urlError) throw urlError;
+          if (!data?.signedUrl) throw new Error("No se pudo obtener una foto.");
+          const imageUrl = await photoToJpegDataUrl(data.signedUrl);
+          const properties = doc.getImageProperties(imageUrl);
+          const maxWidth = 172;
+          const maxHeight = 164;
+          const scale = Math.min(maxWidth / properties.width, maxHeight / properties.height);
+          const imageWidth = properties.width * scale;
+          const imageHeight = properties.height * scale;
+
+          doc.addPage("a4", "landscape");
+          doc.setFillColor(250, 247, 240);
+          doc.rect(0, 0, 297, 210, "F");
+          doc.setFillColor(255, 255, 255);
+          doc.roundedRect(12, 12, 185, 186, 4, 4, "F");
+          const imageX = 12 + (185 - imageWidth) / 2;
+          const imageY = 12 + (186 - imageHeight) / 2;
+          doc.addImage(imageUrl, "JPEG", imageX, imageY, imageWidth, imageHeight);
+
+          doc.setTextColor(38, 29, 25);
+          doc.setFont("helvetica", "bold");
+          doc.setFontSize(18);
+          doc.text(photo.guest_name || "Invitado", 210, 48, { maxWidth: 72 });
+          doc.setFont("helvetica", "normal");
+          doc.setFontSize(11);
+          doc.setTextColor(112, 92, 82);
+          doc.text(new Date(photo.created_at).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" }), 210, 58, { maxWidth: 72 });
+          if (photo.content) {
+            doc.setTextColor(38, 29, 25);
+            doc.setFontSize(13);
+            const messageLines = doc.splitTextToSize(photo.content, 72) as string[];
+            doc.text(messageLines, 210, 74, { maxWidth: 72 });
+          }
+          doc.setFontSize(9);
+          doc.setTextColor(112, 92, 82);
+          doc.text(`${addedPhotos + 1} / ${photos.length}`, 210, 188);
+          addedPhotos += 1;
+        } catch {
+          // Una foto dañada no impide descargar el resto del álbum.
+        }
+      }
+
+      if (photos.length === 0) {
+        doc.addPage("a4", "landscape");
+        doc.setFillColor(250, 247, 240);
+        doc.rect(0, 0, 297, 210, "F");
+        doc.setTextColor(112, 92, 82);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(18);
+        doc.text("Este evento todavía no tiene fotos.", 148.5, 105, { align: "center" });
+      } else if (addedPhotos === 0) {
+        doc.addPage("a4", "landscape");
+        doc.setFillColor(250, 247, 240);
+        doc.rect(0, 0, 297, 210, "F");
+        doc.setTextColor(112, 92, 82);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(18);
+        doc.text("No se pudieron cargar las fotos para el álbum.", 148.5, 105, { align: "center" });
+      }
+
+      const safeTitle = event.title
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-zA-Z0-9]+/g, "-")
+        .replace(/^-|-$/g, "")
+        .toLowerCase() || "evento";
+      doc.save(`${safeTitle}-recuerdos.pdf`);
+    } catch (pdfError) {
+      setError(messageOf(pdfError));
+    } finally {
+      setGeneratingPdf(false);
+    }
+  }
+
+  async function finalizeEvent() {
+    if (!event) return;
+    if (!window.confirm(`¿Finalizar “${event.title}”? Se cerrará la recepción de recuerdos y se descargará un PDF con las fotos.`)) return;
+    await generateEventPdf();
+    const { data, error: updateError } = await client().from("events").update({ is_open: false }).eq("id", id).select().single();
+    if (updateError) setError(updateError.message);
+    else setEvent(data as EventRecord);
+  }
   async function toggleOpen() {
     if (!event) return;
     const { data, error: updateError } = await client().from("events").update({ is_open: !event.is_open }).eq("id", id).select().single();
@@ -375,7 +530,26 @@ function EventManager() {
   return (
     <AppFrame onSignOut={signOut}>
       <Link to="/dashboard" className="back-link">← Todos los eventos</Link>
-      <header className="page-heading manager-heading"><div><p className="eyebrow">ADMINISTRÁ TU EVENTO</p><h1>{event.title}</h1><p className="muted">{dateLabel(event.event_date)}</p></div><button className={`button ${event.is_open ? "quiet" : "primary"}`} onClick={() => void toggleOpen()}>{event.is_open ? "Pausar nuevos recuerdos" : "Reanudar recepción"}</button></header>
+      <header className="page-heading manager-heading">
+        <div><p className="eyebrow">ADMINISTRÁ TU EVENTO</p><h1>{event.title}</h1><p className="muted">{dateLabel(event.event_date)}</p></div>
+        {event.is_open ? (
+          <div className="card-actions">
+            <button className="button quiet" disabled={generatingPdf} onClick={() => void generateEventPdf()}>
+              {generatingPdf ? "Creando álbum PDF…" : "Descargar fotos en PDF"}
+            </button>
+            <button className="button primary" disabled={generatingPdf} onClick={() => void finalizeEvent()}>
+              {generatingPdf ? "Creando álbum PDF…" : "Finalizar evento"}
+            </button>
+          </div>
+        ) : (
+          <div className="card-actions">
+            <button className="button primary" onClick={() => void toggleOpen()}>Reanudar recepción</button>
+            <button className="button quiet" disabled={generatingPdf} onClick={() => void generateEventPdf()}>
+              {generatingPdf ? "Creando PDF…" : "Descargar álbum PDF"}
+            </button>
+          </div>
+        )}
+      </header>
       {error && <p className="notice error" role="alert">{error}</p>}
       <section className="display-settings panel">
         <div className="display-settings-heading">
